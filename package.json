@@ -2,7 +2,7 @@
   "name": "turbokeep",
   "private": true,
   "version": "0.0.0",
-  "license": "MIT",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "description": "Self-hosted notes and tasks. Imports and exports Standard Notes plaintext and Vikunja.",
   "packageManager": "pnpm@10.28.0",
   "engines": {
