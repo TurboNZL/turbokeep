@@ -19,7 +19,8 @@
     "custom-emoji",
     "search-language",
     "tag-tree",
-    "engine-sync"
+    "engine-sync",
+    "droid-auto-hook"
   ],
   "themes": "on",
   "moved": {},
@@ -27,8 +28,9 @@
   "syncIgnore": [
     "logos/scripts/logo/emblems/*",
     "motion/apps/web/src/lib/pageDirection.ts",
-    "motion/apps/web/src/motion.css"
+    "motion/apps/web/src/motion.css",
+    "release-pipeline/.github/workflows/*"
   ],
-  "buildWorkflow": "release.yml",
+  "buildWorkflow": "build.yml",
   "syncCheck": "pnpm install --frozen-lockfile --ignore-scripts && pnpm --filter @turbokeep/server exec tsc --noEmit && pnpm --filter @turbokeep/server test && pnpm --filter @turbokeep/web exec tsc --noEmit && pnpm --filter @turbokeep/web test"
 }

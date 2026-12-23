@@ -13,7 +13,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "app.turbokeep.android"
+        applicationId = "turbonzl.turbokeep.android"
         minSdk = 29
         targetSdk = 35
         versionCode = code
@@ -23,19 +23,25 @@ android {
     }
     buildFeatures { buildConfig = true }
 
-    // One fixed key for every build: Android only installs an update over an app signed with the same key.
-    // The app is for personal use, so the key lives in the repository (the engine's android-shell does the same).
+    // The TurboSuite key (TurboNZL/turboengine signing/README.md): the CI job decrypts it and passes it in the environment. Android only installs an
+    // update signed with the same key, so never replace it. Without the environment (a local or fork build) the public debug key is used.
+    val suiteKeystore: String? = System.getenv("ANDROID_KEYSTORE_PATH")
     signingConfigs {
-        create("keep") {
-            storeFile = file("../turbokeep.keystore")
-            storePassword = "turbokeep-personal"
-            keyAlias = "turbokeep"
-            keyPassword = "turbokeep-personal"
+        if (suiteKeystore != null) {
+            create("suite") {
+                storeFile = file(suiteKeystore)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
         }
     }
     buildTypes {
-        release { signingConfig = signingConfigs.getByName("keep"); isMinifyEnabled = false }
-        debug { signingConfig = signingConfigs.getByName("keep"); applicationIdSuffix = ".debug"; versionNameSuffix = "-debug" }
+        release {
+            signingConfig = if (suiteKeystore != null) signingConfigs.getByName("suite") else signingConfigs.getByName("debug")
+            isMinifyEnabled = false
+        }
+        debug { applicationIdSuffix = ".debug"; versionNameSuffix = "-debug" }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
