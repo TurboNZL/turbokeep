@@ -5,7 +5,7 @@ export interface DeviceSettings {
   theme: string;
   ui: string;
   layout: LayoutId;
-  glass: 'regular' | 'clear';
+  glass: 'clear' | 'real';
   wallpaper: boolean;
   wallpaperDarkness: number;
   wallpaperCustom: boolean;
@@ -63,7 +63,7 @@ export const SORT_IDS: SortId[] = ['manual', 'newest', 'edited', 'oldest', 'titl
 export const NAV_IDS: NavId[] = ['home', 'archive', 'bin', 'settings'];
 
 export const DEFAULT_SETTINGS: DeviceSettings = {
-  theme: 'auto', ui: 'auto', layout: 'side', glass: 'regular', wallpaper: false, wallpaperDarkness: 0.35, wallpaperCustom: false,
+  theme: 'auto', ui: 'auto', layout: 'side', glass: 'clear', wallpaper: false, wallpaperDarkness: 0.35, wallpaperCustom: false,
   themeUpdates: true, themesToken: '', noteFont: 'sans', markdownSplit: false, viewStyle: 'list', cfAccessId: '', cfAccessSecret: '', serverUrl: '', token: '', fullWhenIdle: false, dividerWhenForeign: false, countTasks: 'never', cacheLevel: 'medium', buttonSize: 'medium', paneWidth: 28, railEmoji: 1.25, railText: 0.875, cardGap: 0.75, popupOnType: false, editorOnTop: false, sort: 'manual', sorts: {}, railWidth: 11, listWidth: 28, cardWidth: 16, navOrder: NAV_IDS,
 };
 
@@ -82,6 +82,7 @@ export function loadSettings(): DeviceSettings {
     s.sorts = Object.fromEntries(Object.entries(s.sorts && typeof s.sorts === 'object' ? s.sorts : {}).filter(([, v]) => SORT_IDS.includes(v as SortId))) as Record<string, SortId>;
     for (const k of ['railWidth', 'listWidth', 'cardWidth', 'paneWidth', 'railEmoji', 'railText', 'cardGap'] as const) { const l = SIZE_LIMITS[k]; s[k] = Number.isFinite(s[k]) ? Math.min(l.max, Math.max(l.min, s[k])) : DEFAULT_SETTINGS[k]; }
     s.navOrder = cleanNavOrder(s.navOrder);
+    if (s.glass !== 'real') s.glass = 'clear'; // 'regular' and the water variant no longer exist
     return s;
   } catch { return DEFAULT_SETTINGS; }
 }
