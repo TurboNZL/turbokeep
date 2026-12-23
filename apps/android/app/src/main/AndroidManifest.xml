@@ -89,6 +89,12 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/note_widget_info" />
         </receiver>
 
+        <!-- voice commands for TurboDroid Auto (add to the list, read the list); the service checks the caller's package and signing certificate itself -->
+        <service android:name=".KeepHooks" android:exported="true">
+            <intent-filter>
+                <action android:name="turbonzl.droidauto.HOOK" />
+            </intent-filter>
+        </service>
         <service android:name=".TasksWidgetService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
         <service android:name=".NoteWidgetService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
 
