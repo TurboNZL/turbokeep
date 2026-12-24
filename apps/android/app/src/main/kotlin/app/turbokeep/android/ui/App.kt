@@ -21,7 +21,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Home
@@ -41,8 +40,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -60,6 +57,11 @@ import app.turbokeep.android.R
 import app.turbokeep.android.core.Page
 import app.turbokeep.android.core.Tag
 import app.turbokeep.android.core.readPairCode
+import app.turbokeep.android.ui.liquid.LiquidBottomTab
+import app.turbokeep.android.ui.liquid.LiquidBottomTabs
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 @Composable
 fun App(store: Store) {
@@ -104,13 +106,24 @@ private fun Main(store: Store) {
 
 @Composable
 private fun Shell(store: Store, shared: SharedTransitionScope, visibility: AnimatedVisibilityScope) {
-    val behind = rememberGraphicsLayer()
+    val behind = rememberLayerBackdrop()
+    val menus = remember { Menus() }
+    val nowhere = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    var adding by remember { mutableStateOf(false) }
+    val look = LocalLook.current
+    // Groove, Jam, Play and Wired have their bar along the edge of the screen; Expressive joins the add box and the bar at a seam
+    val attached = !look.glass && !look.grouped
+    fun rest() { keyboard?.hide(); nowhere.requestFocus() }
     val density = LocalDensity.current
     var top by remember { mutableIntStateOf(0) }
     var bottom by remember { mutableIntStateOf(0) }
     val typing = WindowInsets.isImeVisible
-    Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().behindGlass(behind).wash()) {
+    if (look.glass) LaunchedEffect(Unit) { GlassStage.open() }
+    CompositionLocalProvider(LocalMenus provides menus) { Box(Modifier.fillMaxSize()) {
+        // clearing the focus would only give it to the first field on the screen: it goes here instead
+        Box(Modifier.size(0.dp).focusRequester(nowhere).focusable())
+        Box(Modifier.fillMaxSize().layerBackdrop(behind).wash()) {
             val room = with(density) { PaddingValues(start = 12.dp, end = 12.dp, top = top.toDp() + 8.dp, bottom = bottom.toDp() + 12.dp) }
             // a page slides in from the side it sits on in the bar below
             AnimatedContent(store.page, label = "page", transitionSpec = {
@@ -118,27 +131,55 @@ private fun Shell(store: Store, shared: SharedTransitionScope, visibility: Anima
                 (slideInHorizontally(spring(dampingRatio = 0.9f, stiffness = 500f)) { if (right) it / 5 else -it / 5 } + fadeIn()) togetherWith fadeOut(spring(stiffness = 1500f))
             }) { page -> if (page == Page.SETTINGS) SettingsPage(store, room) else ListPage(store, page, room, shared, visibility) }
         }
-        TopBar(store, behind, Modifier.align(Alignment.TopCenter).onSizeChanged { top = it.height })
-        Column(Modifier.align(Alignment.BottomCenter).onSizeChanged { bottom = it.height }.imePadding().then(if (typing) Modifier else Modifier.navigationBarsPadding()).padding(start = 10.dp, end = 10.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            NoticeBar(store)
+        // what scrolls under the clock fades out
+        val bg = LocalPalette.current.bg
+        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars.add(WindowInsets(top = 14.dp))).background(Brush.verticalGradient(0f to bg.copy(alpha = 0.92f), 0.6f to bg.copy(alpha = 0.75f), 1f to bg.copy(alpha = 0f))))
+        TopBar(store, behind, nowhere, adding, { if (adding && typing) rest() else store.compose() }, Modifier.align(Alignment.TopCenter).onSizeChanged { top = it.height })
+        Column(Modifier.align(Alignment.BottomCenter).onSizeChanged { bottom = it.height }.imePadding().then(if (typing || attached) Modifier else Modifier.navigationBarsPadding()).then(if (attached) Modifier else Modifier.padding(start = if (look.grouped) 8.dp else 12.dp, end = if (look.grouped) 8.dp else 12.dp, bottom = 8.dp)), verticalArrangement = Arrangement.spacedBy(if (look.grouped) 2.dp else 8.dp)) {
+            val inset = if (attached) Modifier.padding(horizontal = 8.dp) else Modifier
+            Box(inset.then(if (look.grouped) Modifier.padding(bottom = 6.dp) else Modifier)) { NoticeBar(store) }
             val f = store.filter
-            if (store.page == Page.HOME && f.q.isEmpty() && !f.dueSoon) Composer(store, behind)
+            if (store.page == Page.HOME && f.q.isEmpty() && !f.dueSoon) Composer(store, behind, inset.then(if (attached && typing) Modifier.padding(bottom = 8.dp) else Modifier), joined = look.grouped && !typing) { adding = it }
             // with the keyboard up, what you are typing gets the room
             if (!typing) TabBar(store, behind)
         }
-    }
+        MenuHost(menus, behind)
+    } }
 }
 
+/** The pages: Apple's glass bar in Liquid Glass (drag the lens along it), the engine's bottom slab in Expressive, a bar along the edge in the others. */
 @Composable
-private fun TabBar(store: Store, behind: GraphicsLayer) {
+private fun TabBar(store: Store, behind: LayerBackdrop) {
     val p = LocalPalette.current
     val l = LocalLook.current
     val pages = store.pages
-    BoxWithConstraints(Modifier.fillMaxWidth().bar(behind, if (l.glass) 100.dp else l.bar).height(62.dp)) {
+    if (l.glass && GlassStage.panes < 3) {
+        // the same bar without its lens, for the first moments
+        Row(Modifier.fillMaxWidth().glass(behind, 100.dp, pane = 3).height(64.dp).padding(4.dp)) {
+            for (page in pages) Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(100.dp)).background(if (page == store.page) p.fg.copy(alpha = 0.1f) else Color.Transparent), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
+                val ink = if (page == store.page) p.accent else p.fg
+                Icon(iconOf(page), null, Modifier.size(23.dp), tint = ink); Text(page.label, style = MaterialTheme.typography.labelSmall, color = ink)
+            }
+        }
+        return
+    }
+    if (l.glass) {
+        key(pages) {
+            val at = remember { { pages.indexOf(store.page) } }
+            LiquidBottomTabs(at, { if (pages[it] != store.page) store.visit(pages[it]) }, behind, pages.size, Modifier.fillMaxWidth()) {
+                for (page in pages) LiquidBottomTab({ store.visit(page) }, Modifier.semantics { selected = page == store.page }) {
+                    Icon(iconOf(page), null, Modifier.size(23.dp), tint = p.fg)
+                    Text(page.label, style = MaterialTheme.typography.labelSmall, color = p.fg)
+                }
+            }
+        }
+        return
+    }
+    val slab = if (l.grouped) Modifier.clip(RoundedCornerShape(8.dp, 8.dp, 28.dp, 28.dp)).background(l.barFill(p)) else Modifier.background(l.barFill(p)).navigationBarsPadding()
+    BoxWithConstraints(Modifier.fillMaxWidth().then(slab).height(if (l.grouped) 68.dp else 60.dp)) {
         val each = maxWidth / pages.size
-        val at by animateDpAsState(each * pages.indexOf(store.page), spring(dampingRatio = 0.7f, stiffness = 420f), label = "tab")
-        // the lit place slides along
-        if (l.tab == Tab.PILL) Box(Modifier.offset(x = at).width(each).fillMaxHeight().padding(5.dp).clip(RoundedCornerShape(if (l.glass) 100.dp else minOf(l.control, 22.dp))).background(if (l.id == "expressive") p.accent.copy(alpha = 0.22f) else p.fg.copy(alpha = 0.13f)))
+        val at by animateDpAsState(each * pages.indexOf(store.page), spring(dampingRatio = 0.75f, stiffness = 420f), label = "tab")
+        if (l.tab == Tab.PILL) Box(Modifier.offset(x = at).width(each).fillMaxHeight().padding(6.dp).clip(RoundedCornerShape(100.dp)).background(p.ex.sc))
         if (l.tab == Tab.UNDERLINE) Box(Modifier.align(Alignment.BottomStart).offset(x = at).width(each).height(3.dp).background(p.accent))
         Row(Modifier.fillMaxSize()) {
             for (page in pages) {
@@ -154,7 +195,7 @@ private fun TabBar(store: Store, behind: GraphicsLayer) {
     }
 }
 @Composable
-private fun iconOf(p: Page): ImageVector = when (p) { Page.HOME -> Icons.Filled.Home; Page.ARCHIVE -> ImageVector.vectorResource(R.drawable.ic_archive); Page.BIN -> Icons.Filled.Delete; Page.SETTINGS -> Icons.Filled.Settings }
+fun iconOf(p: Page): ImageVector = when (p) { Page.HOME -> Icons.Filled.Home; Page.ARCHIVE -> ImageVector.vectorResource(R.drawable.ic_archive); Page.BIN -> Icons.Filled.Delete; Page.SETTINGS -> Icons.Filled.Settings }
 
 private val FILTERS = listOf("tag:" to "a tag", "-tag:" to "not a tag", "before:" to "2026-06", "after:" to "2026", "is:" to "task, note, pinned, markdown", "has:" to "date, tags, text")
 private val VALUES = mapOf("is" to listOf("task", "note", "pinned", "markdown"), "has" to listOf("date", "tags", "text"))
@@ -170,13 +211,11 @@ fun suggestions(text: String, tags: List<Tag>): List<String> {
 }
 
 @Composable
-private fun TopBar(store: Store, behind: GraphicsLayer, modifier: Modifier) {
+private fun TopBar(store: Store, behind: LayerBackdrop, nowhere: FocusRequester, adding: Boolean, onAdd: () -> Unit, modifier: Modifier) {
     val p = LocalPalette.current
     val l = LocalLook.current
     var focused by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
-    // clearing the focus would only give it to the first field on the screen, which is this one: it goes to a place that is not a field
-    val nowhere = remember { FocusRequester() }
     var shown by remember { mutableStateOf(store.page) }
     LaunchedEffect(store.page) { if (shown != store.page) { shown = store.page; if (focused) nowhere.requestFocus() } }
     val here = if (store.page == Page.SETTINGS) Page.HOME else store.page
@@ -184,7 +223,6 @@ private fun TopBar(store: Store, behind: GraphicsLayer, modifier: Modifier) {
     var text by remember(here, q) { mutableStateOf(TextFieldValue(q, TextRange(q.length))) }
     val where = when (here) { Page.ARCHIVE -> "the Archive"; Page.BIN -> "the Bin"; else -> "Home" }
     Column(modifier.statusBarsPadding().padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.size(0.dp).focusRequester(nowhere).focusable())
         Row(Modifier.fillMaxWidth().bar(behind).then(if (l.tab == Tab.UNDERLINE) Modifier.drawBehind { drawRect(p.accent, Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx())) } else Modifier).padding(6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // the emblem fills only the middle of its drawing
             Box(Modifier.padding(start = 4.dp).size(34.dp), contentAlignment = Alignment.Center) { Image(painterResource(R.drawable.ic_launcher_foreground), "TurboKeep", Modifier.requiredSize(64.dp)) }
@@ -198,12 +236,11 @@ private fun TopBar(store: Store, behind: GraphicsLayer, modifier: Modifier) {
                 )
                 if (text.text.isNotEmpty()) Icon(Icons.Filled.Clear, "Clear the search", tint = p.muted, modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable { text = TextFieldValue(""); if (q.isNotEmpty()) store.search("") }.padding(4.dp).size(18.dp))
             }
-            val source = remember { MutableInteractionSource() }
-            Box(Modifier.squeeze(source, 0.88f).size(42.dp).clip(RoundedCornerShape(minOf(l.control, 21.dp))).background(l.strong(p)).clickable(source, null, role = Role.Button) { store.compose() }.semantics { contentDescription = "New" }, contentAlignment = Alignment.Center) { Icon(Icons.Filled.Add, null, tint = l.strongInk(p)) }
+            AddButton(adding, onClick = onAdd)
         }
         val offers = if (focused && WindowInsets.isImeVisible) suggestions(text.text, store.tags) else emptyList()
         if (offers.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (o in offers) Box(Modifier.bar(behind, 18.dp).clickable {
+            for (o in offers) Box(Modifier.bar(behind, RoundedCornerShape(minOf(l.control, 18.dp))).clickable {
                 val t = text.text.substringBeforeLast(' ', "").let { if (it.isEmpty()) "" else "$it " } + o + if (o.endsWith(":")) "" else " "
                 text = TextFieldValue(t, TextRange(t.length))
             }.padding(horizontal = 12.dp, vertical = 8.dp)) { Text(o, style = MaterialTheme.typography.labelLarge) }
@@ -213,20 +250,20 @@ private fun TopBar(store: Store, behind: GraphicsLayer, modifier: Modifier) {
 
 /** Type, Enter: it is on the list (or under the tag on screen). Long text becomes an item with its editor open. */
 @Composable
-private fun Composer(store: Store, behind: GraphicsLayer) {
-    val p = LocalPalette.current
-    val l = LocalLook.current
+private fun Composer(store: Store, behind: LayerBackdrop, modifier: Modifier, joined: Boolean, onFocus: (Boolean) -> Unit) {
     val ask = remember { FocusRequester() }
     var asked by remember { mutableIntStateOf(store.askFocus) }
     var picking by remember { mutableStateOf(false) }
     LaunchedEffect(store.askFocus) { if (store.askFocus != asked) { asked = store.askFocus; ask.requestFocus() } }
     val tag = store.filter.tag
-    Column(Modifier.fillMaxWidth().bar(behind).padding(horizontal = 6.dp, vertical = 4.dp)) {
+    val l = LocalLook.current
+    val shape = if (joined) RoundedCornerShape(28.dp, 28.dp, 8.dp, 8.dp) else null
+    Column(modifier.fillMaxWidth().bar(behind, shape, pane = 2).padding(horizontal = 6.dp, vertical = 4.dp)) {
         TextField(
             store.draft,
             // the box wraps long text, so a phone keyboard's Enter arrives as a new line: one typed by itself adds, ones in pasted text stay
             { typed -> if (typed.length == store.draft.length + 1 && typed.count { it == '\n' } > store.draft.count { it == '\n' }) store.add() else store.typeDraft(typed) },
-            Modifier.fillMaxWidth().focusRequester(ask), placeholder = { Text(if (tag.isEmpty()) "Add something…" else "Add to ${tag.substringAfterLast('.')}…") }, maxLines = 4, colors = bareField(),
+            Modifier.fillMaxWidth().focusRequester(ask).onFocusChanged { onFocus(it.isFocused) }, placeholder = { Text(if (tag.isEmpty()) "Add something…" else "Add to ${tag.substringAfterLast('.')}…") }, maxLines = 4, colors = bareField(),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, capitalization = KeyboardCapitalization.Sentences), keyboardActions = KeyboardActions(onDone = { store.add() }),
         )
         if (store.draft.isNotBlank()) Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -261,7 +298,7 @@ private fun Connect(store: Store) {
     Column(Modifier.fillMaxSize().wash().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("TurboKeep", style = MaterialTheme.typography.headlineMedium)
         store.connectError?.let { Text(it, color = p.bad) }
-        if (store.busy) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { LoadingIndicator(); Text("Connecting…") }
+        if (store.busy) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Loading(Modifier.size(32.dp)); Text("Connecting…") }
         Section("Pair with a code") {
             Small("In TurboKeep in your browser, open Settings > This app > Pair a phone. Point this phone's camera at the picture, or paste the code here.")
             KField(code, { code = it }, "Pairing code", single = false)

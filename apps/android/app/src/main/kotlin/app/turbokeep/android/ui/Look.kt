@@ -19,6 +19,7 @@ class Look(
     val cardFill: Palette.() -> Color, val cardLine: Palette.() -> Color? = { null },
     val tonal: Palette.() -> Color, val tonalLine: Palette.() -> Color? = { null },
     val strong: Palette.() -> Color = { accent }, val strongInk: Palette.() -> Color = { accentInk }, val strongLine: Palette.() -> Color? = { null },
+    val menu: Dp, val menuFill: Palette.() -> Color, val menuLine: Palette.() -> Color? = { null },
     val barFill: Palette.() -> Color, val tabInk: Palette.() -> Color = { fg },
     val tickFill: Palette.() -> Color = { accent }, val tickInk: Palette.() -> Color = { accentInk },
 )
@@ -28,18 +29,18 @@ private val PILL = 100.dp
 
 val LOOKS = listOf(
     Look("liquid", "Liquid Glass", "Geist.ttf", 22.dp, PILL, 28.dp, 7.dp, 8.dp, 28.sp, FontWeight.Bold, Tab.PILL, glass = true,
-        cardFill = { surface.copy(alpha = 0.72f) }, tonal = { fg.copy(alpha = 0.10f) }, barFill = { surface }),
-    Look("expressive", "Expressive", "", 24.dp, PILL, 28.dp, 12.dp, 3.dp, 30.sp, FontWeight.Bold, Tab.PILL, grouped = true,
-        cardFill = { accent.at(0.08f, surface) }, tonal = { accent.at(0.16f, surface) }, barFill = { accent.at(0.10f, surface) }, tabInk = { accent }),
+        cardFill = { surface.copy(alpha = 0.72f) }, tonal = { fg.copy(alpha = 0.10f) }, menu = 24.dp, menuFill = { surface }, barFill = { surface }),
+    Look("expressive", "Expressive", "", 24.dp, PILL, 28.dp, 12.dp, 3.dp, 30.sp, FontWeight.ExtraBold, Tab.PILL, grouped = true,
+        cardFill = { ex.s1 }, tonal = { ex.sc }, menu = 24.dp, menuFill = { ex.s3 }, barFill = { ex.s2 }, tabInk = { ex.onSc }),
     Look("groove", "Groove", "sans-serif-light", 0.dp, 0.dp, 0.dp, 0.dp, 6.dp, 42.sp, FontWeight.Light, Tab.TEXT, widgets = "zune",
-        cardFill = { raised.copy(alpha = 0.55f) }, tonal = { Color.Transparent }, tonalLine = { fg.copy(alpha = 0.7f) }, strongLine = { accent }, barFill = { surface }, tabInk = { accent }),
+        cardFill = { raised.copy(alpha = 0.55f) }, tonal = { Color.Transparent }, tonalLine = { fg.copy(alpha = 0.7f) }, strongLine = { accent }, menu = 0.dp, menuFill = { surface }, menuLine = { fg.copy(alpha = 0.3f) }, barFill = { surface }, tabInk = { accent }),
     Look("jam", "Jam", "AlbertSans.ttf", 8.dp, PILL, 12.dp, 4.dp, 6.dp, 30.sp, FontWeight.ExtraBold, Tab.TEXT, widgets = "spotify",
-        cardFill = { raised }, tonal = { Color.Transparent }, tonalLine = { fg.copy(alpha = 0.45f) }, strongInk = { if (dark) Color.Black else accentInk }, barFill = { surface }, tickInk = { if (dark) Color.Black else accentInk }),
-    Look("play", "Play", "", 12.dp, 18.dp, 16.dp, 3.dp, 6.dp, 28.sp, FontWeight.Bold, Tab.PILL,
-        cardFill = { surface }, cardLine = { line }, tonal = { fg.copy(alpha = 0.10f) }, strong = { fg }, strongInk = { bg }, barFill = { raised }, tickFill = { fg }, tickInk = { bg }),
+        cardFill = { raised }, tonal = { Color.Transparent }, tonalLine = { fg.copy(alpha = 0.45f) }, strongInk = { if (dark) Color.Black else accentInk }, menu = 4.dp, menuFill = { raised }, menuLine = { fg.copy(alpha = 0.08f) }, barFill = { surface }, tabInk = { fg }, tickInk = { if (dark) Color.Black else accentInk }),
+    Look("play", "Play", "", 12.dp, 18.dp, 16.dp, 3.dp, 6.dp, 28.sp, FontWeight.Bold, Tab.TEXT,
+        cardFill = { surface }, cardLine = { line }, tonal = { fg.copy(alpha = 0.10f) }, strong = { fg }, strongInk = { bg }, menu = 12.dp, menuFill = { raised }, barFill = { raised }, tabInk = { accent }, tickFill = { fg }, tickInk = { bg }),
     Look("wired", "Wired", "", 2.dp, 2.dp, 2.dp, 2.dp, 6.dp, 26.sp, FontWeight.Light, Tab.UNDERLINE,
         cardFill = { surface }, cardLine = { fg.copy(alpha = 0.12f) }, tonal = { fg.at(0.14f, surface) }, tonalLine = { fg.copy(alpha = 0.14f) }, strong = { fg.at(0.14f, surface) }, strongInk = { fg }, strongLine = { accent },
-        barFill = { surface }, tabInk = { accent }, tickFill = { Color.Transparent }, tickInk = { accent }),
+        menu = 2.dp, menuFill = { surface }, menuLine = { fg.copy(alpha = 0.16f) }, barFill = { surface }, tabInk = { accent }, tickFill = { Color.Transparent }, tickInk = { accent }),
 )
 fun lookOf(id: String) = LOOKS.firstOrNull { it.id == id } ?: LOOKS.first()
 

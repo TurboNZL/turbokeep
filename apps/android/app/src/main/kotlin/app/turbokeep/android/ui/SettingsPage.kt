@@ -6,6 +6,35 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.zIndex
+import app.turbokeep.android.R
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,31 +79,118 @@ fun SettingsPage(store: Store, room: PaddingValues) {
     }
 }
 
+/** The engine's appearance panel (its AppearanceCard): a live preview, then Look and Colours. The choices keep one shape whatever look is worn. */
 @Composable
 private fun Appearance(store: Store) {
     val p = LocalPalette.current
-    Section("Style") { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { for (l in LOOKS) Chip(l.label, store.style == l.id) { store.chooseStyle(l.id) } } }
-    Section("Colours") {
-        Chip("Follow the phone's light or dark", store.palette == "system") { store.choosePalette("system") }
-        for ((name, dark) in listOf("Dark" to true, "Light" to false)) {
-            Small(name)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (q in store.palettes.filter { it.dark == dark }) {
-                    val on = store.palette == q.id
-                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).background(q.bg).border(if (on) 3.dp else 1.dp, if (on) p.fg else p.line, RoundedCornerShape(22.dp)).clickable { store.choosePalette(q.id) }.semantics { contentDescription = q.label }.padding(11.dp).clip(RoundedCornerShape(11.dp)).background(q.accent))
+    val light = isSystemInDarkTheme().not()
+    val worn = store.palettes.firstOrNull { it.id == store.palette }
+    var dark by remember { mutableStateOf(worn?.dark ?: !light) }
+    Section("Appearance") {
+        Preview()
+        Column { Text("Look", style = MaterialTheme.typography.titleSmall); Small("The shape, type and motion of everything.") }
+        for (pair in LOOKS.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (l in pair) {
+                val on = store.style == l.id
+                Row(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(8.dp)).background(p.raised.copy(alpha = 0.4f)).border(if (on) 2.dp else 1.dp, if (on) p.accent else p.line, RoundedCornerShape(8.dp)).selectable(on, role = Role.RadioButton) { store.chooseStyle(l.id) }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(l.label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                    if (on) Icon(Icons.Filled.Check, null, Modifier.size(16.dp), tint = p.accent)
+                }
+            }
+        }
+        Column { Text("Colours", style = MaterialTheme.typography.titleSmall); Small("Any colour works with any look.") }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).border(1.dp, p.line, RoundedCornerShape(18.dp)).padding(2.dp)) {
+                for ((name, d) in listOf("Dark" to true, "Light" to false)) {
+                    val fill by animateColorAsState(if (dark == d) p.accent else p.accent.copy(alpha = 0f), label = "tone")
+                    // the twin of the colour you wear comes along
+                    Box(Modifier.fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(fill).clickable { dark = d; if (worn != null && worn.dark != d) store.palettes.firstOrNull { it.id == worn.pair && it.dark == d }?.let { store.choosePalette(it.id) } }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) { Text(name, color = if (dark == d) p.accentInk else p.muted, style = MaterialTheme.typography.labelMedium) }
+                }
+            }
+            val follows = store.palette == "system"
+            Box(Modifier.height(36.dp).clip(RoundedCornerShape(8.dp)).background(if (follows) p.accent else p.raised.copy(alpha = 0.4f)).border(1.dp, if (follows) p.accent else p.line, RoundedCornerShape(8.dp)).clickable { store.choosePalette("system") }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { Text("Follow my phone's light or dark", color = if (follows) p.accentInk else p.fg, style = MaterialTheme.typography.labelMedium) }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            for (q in store.palettes.filter { it.dark == dark }) {
+                val on = store.palette == q.id
+                // half its background, half its accent
+                Canvas(Modifier.size(42.dp).clip(RoundedCornerShape(21.dp)).selectable(on, role = Role.RadioButton) { store.choosePalette(q.id) }.semantics { contentDescription = q.label }) {
+                    val r = size.minDimension / 2
+                    if (on) drawCircle(p.accent, r)
+                    if (on) drawCircle(p.bg, r - 2.dp.toPx())
+                    val inner = r - 4.dp.toPx()
+                    drawCircle(if (on) p.fg else p.line, inner + 1.5.dp.toPx())
+                    drawCircle(q.bg, inner)
+                    drawArc(q.accent, -90f, 180f, true, Offset(center.x - inner, center.y - inner), Size(inner * 2, inner * 2))
                 }
             }
         }
         Small("Widgets set to “Match the app” change with it. Style packs from the engine's extras are for the browser only.")
     }
     Section("Order of the pages") {
-        for (page in store.pages) Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(page.label, Modifier.weight(1f))
-            TextButton(onClick = { store.movePage(page, -1) }, enabled = page != store.pages.first()) { Text("Earlier") }
-            TextButton(onClick = { store.movePage(page, 1) }, enabled = page != store.pages.last()) { Text("Later") }
-        }
-        Small("The first one is where the app opens after Back.")
+        PageOrder(store)
+        Small("Drag to change. The first one is where Back takes you.")
     }
+}
+
+/** A small picture of the app in the look being worn: the engine's preview. */
+@Composable
+private fun Preview() {
+    val p = LocalPalette.current
+    val l = LocalLook.current
+    fun r(d: Dp) = RoundedCornerShape(d * 0.6f)
+    val tiny = MaterialTheme.typography.labelSmall
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.dp, p.line, RoundedCornerShape(12.dp)).wash().padding(10.dp).clearAndSetSemantics { contentDescription = "Preview of the look" }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().clip(r(l.bar)).background(l.barFill(p)).padding(6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.weight(1f).clip(r(minOf(l.control, 22.dp))).background(p.fg.copy(alpha = 0.08f)).padding(horizontal = 8.dp, vertical = 5.dp)) { Text("Search", style = tiny, color = p.muted) }
+            Box(Modifier.clip(r(minOf(l.control, 22.dp))).background(l.strong(p)).padding(horizontal = 9.dp, vertical = 5.dp)) { Text("Add", style = tiny, color = l.strongInk(p)) }
+        }
+        Text("Tasks", style = MaterialTheme.typography.headlineSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(l.gap * 0.6f)) {
+                for ((t, m) in listOf("Pay rent" to "Today", "Book flights" to "Fri", "Water plants" to "Daily")) Row(Modifier.fillMaxWidth().card(r(l.card)).padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Box(Modifier.size(12.dp).border(1.5.dp, p.muted, r(l.tick))); Text(t, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium); Text(m, style = tiny, color = p.accent)
+                }
+            }
+            Column(Modifier.width(96.dp).clip(r(l.menu)).background(l.menuFill(p)).border(1.dp, l.menuLine(p) ?: p.line, r(l.menu)).padding(4.dp)) { for ((i, t) in listOf("Edit", "Archive", "Bin").withIndex()) Box(Modifier.fillMaxWidth().clip(r(l.menu)).background(if (i == 0) p.accent.copy(alpha = 0.22f) else Color.Transparent).padding(horizontal = 8.dp, vertical = 5.dp)) { Text(t, style = tiny) } }
+        }
+    }
+}
+
+/** The pages in a list to drag. */
+@Composable
+private fun PageOrder(store: Store) {
+    val p = LocalPalette.current
+    val l = LocalLook.current
+    val haptic = LocalHapticFeedback.current
+    val high = 52.dp
+    val step = with(LocalDensity.current) { high.toPx() }
+    var held by remember { mutableStateOf<Page?>(null) }
+    var by by remember { mutableFloatStateOf(0f) }
+    Box(Modifier.fillMaxWidth().height(high * store.pages.size)) {
+        for (page in Page.entries) key(page) {
+            val i = store.pages.indexOf(page)
+            val rest by animateFloatAsState(i * step, spring(dampingRatio = 0.75f, stiffness = 500f), label = "place")
+            val mine = held == page
+            Row(Modifier.fillMaxWidth().height(high).zIndex(if (mine) 1f else 0f).graphicsLayer { translationY = if (mine) i * step + by else rest; if (mine) { scaleX = 1.02f; scaleY = 1.02f } }.padding(vertical = 3.dp).clip(RoundedCornerShape(minOf(l.card, 14.dp))).background(if (mine) p.raised else p.fg.copy(alpha = 0.06f))
+                .pointerInput(page) {
+                    detectDragGesturesAfterDown({ held = page; by = 0f; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, { held = null }) { dy ->
+                        by += dy
+                        val at = store.pages.indexOf(page)
+                        val to = ((at * step + by) / step).roundToInt().coerceIn(store.pages.indices)
+                        if (to != at) { store.movePage(page, to - at); by -= (to - at) * step }
+                    }
+                }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(ImageVector.vectorResource(R.drawable.ic_grip), "Move ${page.label}", tint = p.muted); Icon(iconOf(page), null, Modifier.size(20.dp)); Text(page.label)
+            }
+        }
+    }
+}
+
+private suspend fun PointerInputScope.detectDragGesturesAfterDown(start: () -> Unit, end: () -> Unit, move: (Float) -> Unit) = awaitEachGesture {
+    val down = awaitFirstDown(requireUnconsumed = false)
+    down.consume(); start()
+    try { drag(down.id) { move(it.positionChange().y); it.consume() } } finally { end() }
 }
 
 @Composable

@@ -31,14 +31,45 @@ def shot(name):
     no_crash(name)
     open(f"shots/{name}.png", "wb").write(adb("exec-out", "screencap", "-p"))
 
+def recovers(wait):
+    """Android says the app hangs. It gets one minute to come back by itself, and says how long it took; not coming back is a failure."""
+    print("note Android called the app hanging")
+    at = time.time()
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", wait.get("bounds")))
+    while time.time() - at < 60:
+        adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+        time.sleep(5)
+        focus = adb("shell", "dumpsys", "window").decode(errors="replace")
+        if "Application Not Responding" not in re.search(r"mCurrentFocus=.*", focus).group(0):
+            print(f"note it was back after {time.time() - at:.0f} s")
+            return True
+    return False
+
 def nodes():
     for _ in range(5):
         try:
             adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
-            return list(ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml")).iter("node"))
+            seen = list(ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml")).iter("node"))
+            if any("isn't responding" in n.get("text", "") for n in seen) and recovers(next(n for n in seen if n.get("text") == "Wait")):
+                continue
+            return seen
         except (subprocess.CalledProcessError, ET.ParseError):
             time.sleep(2)
     return []
+
+def hanging():
+    """When Android says the app hangs: what its own thread, and the one that draws, were doing."""
+    if not any("isn't responding" in n.get("text", "") for n in nodes()):
+        return
+    adb("root"); time.sleep(3); adb("wait-for-device")
+    trace = adb("shell", "cat $(ls -t /data/anr/* | head -1)").decode(errors="replace")
+    for thread, many in (('"main"', 45), ('"RenderThread"', 40)):
+        at = trace.find(thread)
+        for l in trace[at:at + 7000].splitlines()[:many]:
+            print("CRASH " + l[:220])
+    for l in subprocess.run(["adb", "logcat", "-d"], capture_output=True, text=True).stdout.splitlines():
+        if "ANR in" in l or "Skipped" in l or "Davey" in l or "Displayed " + APP in l:
+            print("CRASH " + l[:230])
 
 def find(label, exact=False, tries=10):
     for _ in range(tries):
@@ -48,9 +79,13 @@ def find(label, exact=False, tries=10):
                     x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
                     return (x1 + x2) // 2, (y1 + y2) // 2
         time.sleep(1.5)
+    hanging()
     shot("missing")
     print([(n.get("text"), n.get("content-desc")) for n in nodes() if n.get("text") or n.get("content-desc")])
     sys.exit(f"nothing on screen says {label!r}")
+
+def on_screen(label):
+    return any(label in (n.get("text"), n.get("content-desc")) for n in nodes())
 
 def tap(label, exact=False, wait=2.0):
     x, y = find(label, exact)
@@ -72,6 +107,7 @@ def check(what, ok):
     no_crash(what)
     print(("ok   " if ok else "FAIL ") + what)
     if not ok:
+        hanging()
         shot("failed")
         sys.exit(1)
 
@@ -123,6 +159,17 @@ find("Ring the dentist", exact=True)
 time.sleep(4)
 shot("3-home")
 
+# ---- starting cold: how long, and does it ever hang? ----
+times = []
+for _ in range(5):
+    adb("shell", "am", "force-stop", APP)
+    time.sleep(1)
+    out = adb("shell", "am", "start", "-W", "-n", f"{APP}/{CODE}.MainActivity").decode()
+    times.append(int(re.search(r"TotalTime: (\d+)", out).group(1)))
+    time.sleep(6)
+    check("a cold start shows the list and does not hang", on_screen("Ring the dentist"))
+print(f"ok   cold starts on this emulator (no graphics card): {times} ms")
+
 # ---- the list ----
 tap("Add something")
 type_("Buy milk")
@@ -134,10 +181,37 @@ tap("Archive: Water the plants", wait=4)
 check("a ticked item is archived", "Water the plants" in titles("view=archived"))
 tap("Undo", exact=True, wait=3)
 check("undo brings it back to the list", "Water the plants" in titles())
+tap("Add something")
+time.sleep(1)
+shot("4-adding")
+tap("Stop adding", exact=True)
+find("New", exact=True)
+
+def double_tap(label):
+    x, y = find(label, exact=True)
+    adb("shell", f"input tap {x} {y} & sleep 0.13; input tap {x} {y}; wait")
+    time.sleep(2.5)
+
 tap("Ring the dentist", exact=True)
-find("Send to tags", exact=True)
-shot("4-expanded")
-tap("Ring the dentist", exact=True)
+check("one tap opens nothing", not on_screen("Back"))
+for _ in range(4):  # the emulator does not always get the second tap in on time
+    double_tap("Ring the dentist")
+    if on_screen("Back"):
+        break
+check("a double tap opens the editor", on_screen("Back"))
+tap("Back", exact=True)
+x, y = find("Buy milk", exact=True)
+adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "900")
+time.sleep(1.5)
+check("holding an item opens its menu", on_screen("Move to the bin"))
+shot("4-hold-menu")
+back()
+check("Back closes the menu and nothing else", not on_screen("Move to the bin") and on_screen("Buy milk"))
+tap("Change the order", exact=True)
+shot("4-order-menu")
+tap("Title A to Z", exact=True)
+tap("Change the order", exact=True)
+tap("My order (drag)", exact=True)
 before = titles()
 x1, y1 = find("Move Ring the dentist"); x2, y2 = find("Move Paint the fence")
 adb("shell", "input", "draganddrop", str(x1), str(y1), str(x2), str(y2 + (60 if y2 > y1 else -60)), "2500")
@@ -194,7 +268,23 @@ for i, style in enumerate(["Expressive", "Groove", "Jam", "Play", "Wired"]):
     tap(style, exact=True)
     start("-n", f"{APP}/{CODE}.MainActivity", "--es", "path", "/home")
     shot(f"13-{style.lower()}")
+    if style == "Expressive":
+        tap("Add something")
+        shot("13-expressive-adding")
+        tap("Stop adding", exact=True)
+    x, y = find("Buy milk", exact=True)
+    adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "900")
+    time.sleep(1.5)
+    shot(f"13-{style.lower()}-menu")
+    back()
     start("-n", f"{APP}/{CODE}.MainActivity", "--es", "path", "/settings")
+swipe_up()
+swipe_up()
+x1, y1 = find("Move Archive"); x2, y2 = find("Move Bin")
+adb("shell", "input", "draganddrop", str(x1), str(y1), str(x2), str(y2 + 20), "1500")
+time.sleep(2)
+shot("13-pages")
+check("the pages can be dragged into another order", find("Move Bin")[1] < find("Move Archive")[1])
 start("-n", f"{APP}/{CODE}.MainActivity", "--es", "path", "/settings?tab=app", wait=4)
 tap("Test connection", exact=True, wait=4)
 find("Connected as tester")

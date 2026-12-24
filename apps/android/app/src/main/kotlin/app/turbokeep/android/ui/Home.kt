@@ -40,6 +40,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.contentDescription
@@ -103,10 +105,9 @@ fun ListPage(store: Store, page: Page, room: PaddingValues, shared: SharedTransi
     val sort = store.sort(f)
     val list = rememberLazyListState()
     val drag = remember { Drag(list, store) }
-    var expanded by remember(page) { mutableStateOf(emptySet<String>()) }
-    var menu by remember { mutableStateOf<Note?>(null) }
+    val menus = LocalMenus.current
+    var deleting by remember { mutableStateOf<Note?>(null) }
     var picking by remember { mutableStateOf<Pair<Note, Boolean>?>(null) } // true: send to the tags chosen
-    var dating by remember { mutableStateOf<Note?>(null) }
     var tagSheet by remember { mutableStateOf(false) }
     var editTag by remember { mutableStateOf<TreeTag?>(null) }
     var emptying by remember { mutableStateOf(false) }
@@ -142,7 +143,7 @@ fun ListPage(store: Store, page: Page, room: PaddingValues, shared: SharedTransi
                     if (look != null && look.emoji.isNotEmpty()) { Emoji(store, look.emoji, 24.sp, 28.dp); Spacer(Modifier.width(8.dp)) }
                     val name = when { f.q.isNotEmpty() -> "Search"; page == Page.BIN -> "Bin"; f.tag.isNotEmpty() -> f.tag.substringAfterLast('.'); page == Page.ARCHIVE -> if (f.scope == Scope.TASKS) "Old Tasks" else "Archive"; else -> f.scope.label }
                     Text(name, Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (store.loading && !store.known) LoadingIndicator(Modifier.size(30.dp))
+                    if (store.loading && !store.known) Loading(Modifier.size(30.dp))
                     if (page == Page.BIN) { if (notes.isNotEmpty()) KButton("Empty the bin", bad = true) { emptying = true } }
                     else if (f.dueSoon) Small("Closest first") else SortMenu(sort) { store.chooseSort(f, it) }
                 }
@@ -162,23 +163,22 @@ fun ListPage(store: Store, page: Page, room: PaddingValues, shared: SharedTransi
             val end = if (l.grouped && i < notes.lastIndex) 6.dp else l.card
             with(shared) {
                 ItemRow(
-                    store, n, page, n.id in expanded,
+                    store, n, page,
                     Modifier.then(if (held) Modifier.zIndex(1f).graphicsLayer { translationY = drag.by; scaleX = 1.02f; scaleY = 1.02f } else Modifier.animateItem(placementSpec = spring(dampingRatio = 0.75f, stiffness = 380f)))
                         .sharedBounds(rememberSharedContentState(n.id), visibility, boundsTransform = { _, _ -> spring(dampingRatio = 0.8f, stiffness = 380f) }, resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds),
                     RoundedCornerShape(top, top, end, end), if (movable) drag else null,
-                    onExpand = { expanded = if (n.id in expanded) expanded - n.id else expanded + n.id }, onMenu = { menu = n }, onDate = { dating = n }, onTags = { send -> picking = n to send },
-                )
+                ) { at -> menus.open = MenuSpec(at, itemMenu(store, n, page, { send -> picking = n to send }, { deleting = n }), n.name) }
             }
         }
+        if (notes.isNotEmpty()) item(key = "hint") { Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) { Small(if (movable) "Double tap to edit, hold for more, drag the grip to reorder." else "Double tap to edit, hold for more.") } }
         if (notes.isEmpty() && (store.known || !store.loading)) item(key = "empty") {
             Text(when { f.q.isNotEmpty() -> "Nothing matches."; page == Page.BIN -> "The bin is empty."; page == Page.ARCHIVE -> "Nothing archived here."; f.tag.isNotEmpty() -> "Nothing under this tag yet. Send a note to it."; f.scope == Scope.TASKS -> "Your list is empty. Type something below."; f.scope == Scope.DUE -> "Nothing has a date yet."; else -> "Nothing here." },
                 Modifier.fillMaxWidth().padding(28.dp), color = p.muted)
         }
     }
 
-    menu?.let { n -> ItemMenu(store, n, page, onTags = { menu = null; picking = n to true }) { menu = null } }
+    deleting?.let { n -> Confirm("Delete “${n.name}” for good?", "Delete", { deleting = null }) { store.deleteForever(n) } }
     picking?.let { (n, send) -> TagPicker(store, n.tags, send, onDismiss = { picking = null }) { picking = null; store.setTags(n, it, send) } }
-    dating?.let { n -> DuePicker(n, { dating = null }) { store.setDue(n, it) } }
     if (tagSheet) TagSheet(store, page, onEdit = { tagSheet = false; editTag = it }) { tagSheet = false }
     editTag?.let { t -> TagEditor(store, t) { editTag = null } }
     if (emptying) Confirm("Delete ${notes.size} item${if (notes.size == 1) "" else "s"} for good?", "Delete", { emptying = false }) { store.emptyBin() }
@@ -186,19 +186,19 @@ fun ListPage(store: Store, page: Page, room: PaddingValues, shared: SharedTransi
 
 @Composable
 private fun SortMenu(sort: Sort, choose: (Sort) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        Row(Modifier.clip(RoundedCornerShape(10.dp)).clickable { open = true }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) { Text(sort.label.substringBefore(" ("), style = MaterialTheme.typography.labelLarge, color = LocalPalette.current.muted); Icon(Icons.Filled.ArrowDropDown, "Change the order", tint = LocalPalette.current.muted) }
-        DropdownMenu(open, { open = false }) { for (s in Sort.entries) DropdownMenuItem({ Text(s.label, color = if (s == sort) LocalPalette.current.accent else LocalPalette.current.fg) }, { open = false; choose(s) }) }
+    val menus = LocalMenus.current
+    var at by remember { mutableStateOf(Offset.Zero) }
+    Row(Modifier.onGloballyPositioned { at = it.positionInRoot() + Offset(0f, it.size.height.toFloat()) }.clip(RoundedCornerShape(10.dp)).clickable { menus.open = MenuSpec(at, Sort.entries.map { s -> MenuItem(s.label, on = s == sort) { choose(s) } }) }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(sort.label.substringBefore(" ("), style = MaterialTheme.typography.labelLarge, color = LocalPalette.current.muted); Icon(Icons.Filled.ArrowDropDown, "Change the order", tint = LocalPalette.current.muted)
     }
 }
 
 /**
- * One item. A tap reads it in place, the pencil edits it, the dots (or holding it) open the menu, the grip drags it. Its tags colour it: a bar down the left and
- * a soft wash.
+ * One item. A double tap or the pencil edits it, holding it (or the dots) opens the menu, the grip drags it. Its tags colour it: a bar down the left and a
+ * soft wash.
  */
 @Composable
-private fun ItemRow(store: Store, n: Note, page: Page, open: Boolean, modifier: Modifier, shape: RoundedCornerShape, drag: Drag?, onExpand: () -> Unit, onMenu: () -> Unit, onDate: () -> Unit, onTags: (Boolean) -> Unit) {
+private fun ItemRow(store: Store, n: Note, page: Page, modifier: Modifier, shape: RoundedCornerShape, drag: Drag?, onMenu: (Offset) -> Unit) {
     val p = LocalPalette.current
     val source = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
@@ -210,57 +210,42 @@ private fun ItemRow(store: Store, n: Note, page: Page, open: Boolean, modifier: 
     val own = n.writtenTitle
     val text = n.text.trim()
     val strike = if (done && page != Page.BIN) TextDecoration.LineThrough else null
-    Column(
-        modifier.fillMaxWidth().squeeze(source, 0.98f).graphicsLayer { alpha = fade }.card(shape)
+    val finger = remember { Finger() }
+    var corner by remember { mutableStateOf(Offset.Zero) }
+    var dots by remember { mutableStateOf(Offset.Zero) }
+    Row(
+        modifier.fillMaxWidth().onGloballyPositioned { corner = it.positionInRoot() }.follow(finger).squeeze(source, 0.98f).graphicsLayer { alpha = fade }.card(shape)
             .drawBehind {
                 if (colours.isEmpty()) return@drawBehind
                 drawRect(Brush.linearGradient(colours.map { it.copy(alpha = 0.20f) } + Color.Transparent, Offset.Zero, Offset(size.width * 0.78f, size.height)))
                 val h = size.height / colours.size
                 colours.forEachIndexed { i, c -> drawRect(c, Offset(0f, i * h), Size(5.dp.toPx(), h)) }
             }
-            .combinedClickable(source, LocalIndication.current, onClick = onExpand, onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onMenu() })
-            .animateContentSize(spring(dampingRatio = 0.8f, stiffness = 500f)),
+            .combinedClickable(source, LocalIndication.current, onClick = {}, onDoubleClick = { store.openNote(n.id) }, onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onMenu(corner + finger.at) })
+            .padding(start = 7.dp),
     ) {
-        Row(Modifier.padding(start = 7.dp)) {
-            if (drag != null) Icon(ImageVector.vectorResource(R.drawable.ic_grip), "Move ${n.name}", tint = p.muted, modifier = Modifier.padding(top = 12.dp).size(26.dp).pointerInput(n.id) {
-                // the grip takes the finger at once: holding it still must not open the item's menu
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    down.consume()
-                    drag.by = 0f; drag.id = n.id; haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    try { drag(down.id) { change -> drag.by += change.positionChange().y; change.consume(); drag.settle() } } finally { drag.id = null; store.drop(n) }
-                }
-            })
-            if (n.onList && page != Page.BIN) Box(Modifier.padding(top = 3.dp)) { Tick(done, n.name) { haptic.performHapticFeedback(HapticFeedbackType.Confirm); store.toggleDone(n) } } else Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f).padding(top = 14.dp, bottom = 12.dp, start = 2.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                val head = own.ifEmpty { if (md && !open) text.lineSequence().filter { it.isNotBlank() }.take(3).joinToString("\n") { firstLine(it, true) } else text }.ifEmpty { "Untitled" }
-                if (own.isEmpty() && md && open) MarkdownText(remember(text) { markdown(text) }, openNote = store::openNote)
-                else Text(head, style = MaterialTheme.typography.titleMedium, textDecoration = strike, maxLines = if (own.isEmpty() && !open) 3 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
-                if (!open && own.isNotEmpty() && text.isNotEmpty()) Text(firstLine(text, md), style = MaterialTheme.typography.bodyMedium, color = p.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (!open) Meta(store, n, done, 3)
+        if (drag != null) Icon(ImageVector.vectorResource(R.drawable.ic_grip), "Move ${n.name}", tint = p.muted, modifier = Modifier.padding(top = 12.dp).size(26.dp).pointerInput(n.id) {
+            // the grip takes the finger at once: holding it still must not open the item's menu
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                down.consume()
+                drag.by = 0f; drag.id = n.id; haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                try { drag(down.id) { change -> drag.by += change.positionChange().y; change.consume(); drag.settle() } } finally { drag.id = null; store.drop(n) }
             }
-            Column(Modifier.padding(end = 4.dp), horizontalAlignment = Alignment.End) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (n.pinned) Icon(Icons.Filled.Star, "Pinned", tint = p.accent, modifier = Modifier.size(16.dp))
-                    Icon(Icons.Filled.MoreVert, "More for ${n.name}", tint = p.muted, modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable(onClick = onMenu).padding(8.dp).size(20.dp))
-                }
-                Icon(Icons.Filled.Edit, "Edit ${n.name}", tint = p.muted, modifier = Modifier.clip(RoundedCornerShape(24.dp)).clickable { store.openNote(n.id) }.padding(9.dp).size(18.dp))
-            }
+        })
+        if (n.onList && page != Page.BIN) Box(Modifier.padding(top = 3.dp)) { Tick(done, n.name) { haptic.performHapticFeedback(HapticFeedbackType.Confirm); store.toggleDone(n) } } else Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f).padding(top = 14.dp, bottom = 12.dp, start = 2.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            val head = own.ifEmpty { if (md) text.lineSequence().filter { it.isNotBlank() }.take(3).joinToString("\n") { firstLine(it, true) } else text }.ifEmpty { "Untitled" }
+            Text(head, style = MaterialTheme.typography.titleMedium, textDecoration = strike, maxLines = if (own.isEmpty()) 3 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
+            if (own.isNotEmpty() && text.isNotEmpty()) Text(if (md) firstLine(text, true) else text, style = MaterialTheme.typography.bodyMedium, color = p.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Meta(store, n, done, 3)
         }
-        if (open) Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            HorizontalDivider(color = p.line)
-            if (own.isNotEmpty()) {
-                if (text.isEmpty()) Small("No description.")
-                else if (md) MarkdownText(remember(text) { markdown(text) }, openNote = store::openNote)
-                else Text(text + if (n.text.length >= 400) "…" else "", color = p.muted, style = MaterialTheme.typography.bodyMedium)
+        Column(Modifier.padding(end = 4.dp), horizontalAlignment = Alignment.End) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (n.pinned) Icon(Icons.Filled.Star, "Pinned", tint = p.accent, modifier = Modifier.size(16.dp))
+                Icon(Icons.Filled.MoreVert, "More for ${n.name}", tint = p.muted, modifier = Modifier.onGloballyPositioned { dots = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f) }.clip(RoundedCornerShape(20.dp)).clickable { onMenu(dots) }.padding(8.dp).size(20.dp))
             }
-            if (page != Page.BIN) {
-                if (n.onList) {
-                    Progress(n) { store.setProgress(n, it) }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { KButton(n.dueDate?.let { "Due ${dayLabel(it)}" } ?: "Set a date", onClick = onDate); KButton("Send to tags") { if (n.tags.isEmpty()) onTags(true) else store.setTags(n, n.tags, send = true) } }
-                } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { KButton("Send to tasks") { store.toTasks(n) }; KButton(if (n.tags.isEmpty()) "Add tags" else "Change tags") { onTags(false) } }
-            } else KButton("Restore") { store.restore(n) }
-            Meta(store, n, done, 12)
+            Icon(Icons.Filled.Edit, "Edit ${n.name}", tint = p.muted, modifier = Modifier.clip(RoundedCornerShape(24.dp)).clickable { store.openNote(n.id) }.padding(9.dp).size(18.dp))
         }
     }
 }
@@ -269,7 +254,7 @@ private fun ItemRow(store: Store, n: Note, page: Page, open: Boolean, modifier: 
 fun Progress(n: Note, set: (Double) -> Unit) {
     var v by remember(n.id, n.percentDone) { mutableFloatStateOf(n.percentDone.toFloat()) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Slider(v, { v = (it * 20).roundToInt() / 20f }, Modifier.weight(1f).semantics { contentDescription = "Progress" }, onValueChangeFinished = { set(v.toDouble()) })
+        Level(v, { v = it }, { set(it.toDouble()) }, Modifier.weight(1f).semantics { contentDescription = "Progress" })
         Text("${(v * 100).roundToInt()}%", Modifier.width(50.dp).padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium)
     }
 }
@@ -293,30 +278,19 @@ private fun Meta(store: Store, n: Note, done: Boolean, most: Int) {
     }
 }
 
-@Composable
-private fun ItemMenu(store: Store, n: Note, page: Page, onTags: () -> Unit, onDismiss: () -> Unit) {
-    var sure by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = LocalPalette.current.surface) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 20.dp)) {
-            Text(n.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, modifier = Modifier.padding(12.dp))
-            @Composable
-            fun item(label: String, bad: Boolean = false, run: () -> Unit) =
-                Text(label, Modifier.fillMaxWidth().clip(RoundedCornerShape(minOf(LocalLook.current.card, 14.dp))).clickable(onClick = run).padding(14.dp), color = if (bad) LocalPalette.current.bad else LocalPalette.current.fg)
-            fun then(f: () -> Unit) = { onDismiss(); f() }
-            if (page == Page.BIN) {
-                item("Restore", run = then { store.restore(n) }); item("Copy link", run = then { store.copyLink(n) }); item("Delete forever", bad = true) { sure = true }
-            } else {
-                item(if (n.pinned) "Unpin" else "Pin to the top", run = then { store.pin(n) })
-                if (n.onList) item("Send to tags") { if (n.tags.isEmpty()) onTags() else { onDismiss(); store.setTags(n, n.tags, send = true) } } else item("Send to tasks", run = then { store.toTasks(n) })
-                item("Download", run = then { store.download(n) })
-                item(if (n.archived) "Unarchive" else "Archive", run = then { store.toggleDone(n) })
-                item("Copy link", run = then { store.copyLink(n) })
-                item("Move to the bin", bad = true, run = then { store.bin(n) })
-            }
-        }
-    }
-    if (sure) Confirm("Delete “${n.name}” for good?", "Delete", { sure = false; onDismiss() }) { store.deleteForever(n) }
-}
+/** What can be done with an item: the web's menu, with the tags of a note added. */
+private fun itemMenu(store: Store, n: Note, page: Page, onTags: (Boolean) -> Unit, onDelete: () -> Unit): List<MenuItem> = if (page == Page.BIN) listOf(
+    MenuItem("Restore") { store.restore(n) }, MenuItem("Copy link") { store.copyLink(n) }, MenuItem("Delete forever", bad = true, group = true, run = onDelete),
+) else listOfNotNull(
+    MenuItem("Edit") { store.openNote(n.id) },
+    MenuItem(if (n.pinned) "Unpin" else "Pin to the top") { store.pin(n) },
+    if (n.onList) MenuItem("Send to tags") { if (n.tags.isEmpty()) onTags(true) else store.setTags(n, n.tags, send = true) } else MenuItem("Send to tasks") { store.toTasks(n) },
+    MenuItem(if (n.tags.isEmpty()) "Add tags" else "Change tags") { onTags(false) },
+    MenuItem("Download", group = true) { store.download(n) },
+    MenuItem(if (n.archived) "Unarchive" else "Archive") { store.toggleDone(n) },
+    MenuItem("Copy link") { store.copyLink(n) },
+    MenuItem("Move to the bin", bad = true, group = true) { store.bin(n) },
+)
 
 /** the picker speaks midnight UTC; a day with no time is stored at local noon, as the web client does */
 @Composable
@@ -333,7 +307,7 @@ private fun TagSheet(store: Store, page: Page, onEdit: (TreeTag) -> Unit, onDism
     var all by remember { mutableStateOf(false) }
     val f = store.filter(page)
     val tree = tagTree(if (page == Page.ARCHIVE) store.archivedTags else store.tags, store.tags, all)
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = LocalPalette.current.surface) {
+    Sheet(onDismiss) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) { Text("Tags", Modifier.weight(1f).padding(start = 6.dp), style = MaterialTheme.typography.titleLarge); Chip("Show all", all) { all = !all } }
             if (f.tag.isNotEmpty()) KButton("Stop filtering by ${f.tag.substringAfterLast('.')}", Modifier.fillMaxWidth()) { onDismiss(); store.show(f.copy(tag = "")) }
@@ -369,7 +343,7 @@ fun TagPicker(store: Store, initial: List<String>, send: Boolean, onDismiss: () 
     fun take() { val t = cleanTag(typed); if (t.isNotEmpty() && t !in chosen) chosen = chosen + t; typed = "" }
     val shown = store.tags.filter { (!it.retired || it.title in chosen) && (typed.isBlank() || typed.trim().lowercase() in it.title.lowercase()) }
     val extra = chosen.filter { c -> store.tags.none { it.title == c } }.map { Tag(it) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = LocalPalette.current.surface) {
+    Sheet(onDismiss, whole = true) {
         Column(Modifier.padding(horizontal = 14.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(if (send) "Send to tags" else "Tags", Modifier.padding(start = 6.dp), style = MaterialTheme.typography.titleLarge)
             KField(typed, { typed = it }, "Type a new tag", keys = KeyboardOptions(imeAction = ImeAction.Done), actions = KeyboardActions(onDone = { take() }))
