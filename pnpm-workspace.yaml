@@ -1,2 +1,4 @@
 packages:
   - apps/*
+# an update runs with nobody there to answer: when pnpm has to rebuild node_modules, it does it instead of asking (scripts/update.sh)
+confirmModulesPurge: false
