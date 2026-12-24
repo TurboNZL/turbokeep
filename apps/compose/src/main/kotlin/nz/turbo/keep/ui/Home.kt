@@ -184,7 +184,10 @@ private fun Composer(store: Store, behind: androidx.compose.ui.graphics.layer.Gr
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TextField(
-            text, { text = it }, Modifier.weight(1f), placeholder = { Text("Add something…") }, maxLines = 4,
+            text,
+            // the box wraps long text, so a phone keyboard's Enter arrives as a new line: one typed by itself adds, ones in pasted text stay
+            { typed -> if (typed.length == text.length + 1 && typed.count { it == '\n' } > text.count { it == '\n' }) add() else text = typed },
+            Modifier.weight(1f), placeholder = { Text("Add something…") }, maxLines = 4,
             colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, capitalization = KeyboardCapitalization.Sentences), keyboardActions = KeyboardActions(onDone = { add() }),
         )
