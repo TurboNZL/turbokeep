@@ -10,6 +10,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -45,7 +46,6 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.vectorResource
@@ -173,15 +173,18 @@ fun suggestions(text: String, tags: List<Tag>): List<String> {
 private fun TopBar(store: Store, behind: GraphicsLayer, modifier: Modifier) {
     val p = LocalPalette.current
     val l = LocalLook.current
-    val focus = LocalFocusManager.current
+    var focused by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(store.page) { focus.clearFocus() }
+    // clearing the focus would only give it to the first field on the screen, which is this one: it goes to a place that is not a field
+    val nowhere = remember { FocusRequester() }
+    var shown by remember { mutableStateOf(store.page) }
+    LaunchedEffect(store.page) { if (shown != store.page) { shown = store.page; if (focused) nowhere.requestFocus() } }
     val here = if (store.page == Page.SETTINGS) Page.HOME else store.page
     val q = store.filter(here).q
     var text by remember(here, q) { mutableStateOf(TextFieldValue(q, TextRange(q.length))) }
-    var focused by remember { mutableStateOf(false) }
     val where = when (here) { Page.ARCHIVE -> "the Archive"; Page.BIN -> "the Bin"; else -> "Home" }
     Column(modifier.statusBarsPadding().padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(0.dp).focusRequester(nowhere).focusable())
         Row(Modifier.fillMaxWidth().bar(behind).then(if (l.tab == Tab.UNDERLINE) Modifier.drawBehind { drawRect(p.accent, Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx())) } else Modifier).padding(6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // the emblem fills only the middle of its drawing
             Box(Modifier.padding(start = 4.dp).size(34.dp), contentAlignment = Alignment.Center) { Image(painterResource(R.drawable.ic_launcher_foreground), "TurboKeep", Modifier.requiredSize(64.dp)) }
@@ -190,7 +193,7 @@ private fun TopBar(store: Store, behind: GraphicsLayer, modifier: Modifier) {
                 BasicTextField(
                     text, { text = it }, Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 11.dp).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = "Search $where" },
                     singleLine = true, textStyle = MaterialTheme.typography.bodyMedium.copy(color = p.fg), cursorBrush = SolidColor(p.accent),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false), keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); focus.clearFocus(); store.search(text.text) }),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false), keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); nowhere.requestFocus(); store.search(text.text) }),
                     decorationBox = { field -> Box { if (text.text.isEmpty()) Text("Search $where", color = p.muted, style = MaterialTheme.typography.bodyMedium, maxLines = 1); field() } },
                 )
                 if (text.text.isNotEmpty()) Icon(Icons.Filled.Clear, "Clear the search", tint = p.muted, modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable { text = TextFieldValue(""); if (q.isNotEmpty()) store.search("") }.padding(4.dp).size(18.dp))
