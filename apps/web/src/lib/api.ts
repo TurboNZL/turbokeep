@@ -73,6 +73,10 @@ export const api = {
   tokens: () => req<{ id: string; name: string; createdAt: string; lastUsed: string | null }[]>('GET', '/api/tokens'),
   createToken: (name: string) => req<{ token: string }>('POST', '/api/tokens', { name }),
   deleteToken: (id: string) => req<unknown>('DELETE', `/api/tokens/${id}`),
+  /** pairing a phone: the Cloudflare Access service token the server puts into the codes, and a code */
+  access: () => req<{ id: string; saved: boolean; behindAccess: boolean }>('GET', '/api/access'),
+  saveAccess: (id: string, secret: string) => req<unknown>('PUT', '/api/access', { id, secret }),
+  pair: (address: string) => req<{ code: string; access: boolean; check: 'ok' | 'unknown' }>('POST', '/api/pair', { address }),
 
   notes: (p: NoteParams = {}) => req<Note[]>('GET', `/api/notes?${new URLSearchParams(Object.entries(p).filter(([, v]) => v) as [string, string][])}`),
   note: async (id: string) => { await created(id); return req<Note>('GET', `/api/notes/${id}`); },

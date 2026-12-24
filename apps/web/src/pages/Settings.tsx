@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react';
 import { AppearanceLayout, WallpaperCard } from '../components/AppearanceCard.tsx';
 import { Select } from '../components/Select.tsx';
 import { AndroidCard } from '../components/AndroidCard.tsx';
-import { AccessCard } from '../components/AccessCard.tsx';
 import { ServerConnectCard } from '../components/ServerConnectCard.tsx';
 import { android } from '../lib/native.ts';
 import { TagManager } from '../components/TagManager.tsx';
@@ -66,7 +65,7 @@ export function SettingsPage() {
           <p className="text-sm"><a className="underline" href="https://github.com/TurboNZL/turbokeep/releases" target="_blank" rel="noreferrer noopener">Releases</a></p>
         </Section>
         <AndroidCard />
-        {android() ? <ServerConnectCard /> : <AccessCard />}
+        {android() && <ServerConnectCard />}
         <PairPhoneCard />
         <ServerUpdateCard />
         </>)}

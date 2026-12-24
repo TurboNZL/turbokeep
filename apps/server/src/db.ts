@@ -11,7 +11,10 @@ create table if not exists users (
   id integer primary key autoincrement,
   username text not null unique collate nocase,
   password_hash text not null,
-  created_at text not null
+  created_at text not null,
+  -- the Cloudflare Access service token that goes into this person's pairing codes (a phone cannot get past Access without it)
+  access_id text not null default '',
+  access_secret text not null default ''
 );
 -- browser sessions and API tokens; only the SHA-256 of the secret is stored
 create table if not exists sessions (
@@ -144,6 +147,8 @@ export const MIGRATIONS: Migration[] = [
   'alter table tags add column keep_tasks integer not null default 0',
   // 7 -> 8: a tag can be retired: its notes keep it, but it is not offered when you add tags to a note
   'alter table tags add column retired integer not null default 0',
+  // 8 -> 9: each account can keep the Cloudflare Access service token its pairing codes carry
+  "alter table users add column access_id text not null default ''; alter table users add column access_secret text not null default ''",
 ];
 export const SCHEMA_VERSION = 1 + MIGRATIONS.length;
 
@@ -152,7 +157,7 @@ function migrate(db: DatabaseSync) {
   // a database made before versions existed has its tables already: the shape of `tasks` says which version it is (a new one has no tables)
   if (have === 0 && db.prepare("select 1 x from sqlite_master where type = 'table' and name = 'tasks'").get())
     have = (db.prepare("select 1 x from pragma_table_info('tasks') where name = 'note_id'").get() ? (db.prepare("select 1 x from pragma_table_info('tags') where name = 'emoji'").get() ? 3 : 2) : 1);
-  else if (have === 0 && db.prepare("select 1 x from pragma_table_info('notes') where name = 'on_list'").get()) have = db.prepare("select 1 x from pragma_table_info('tags') where name = 'retired'").get() ? SCHEMA_VERSION : db.prepare("select 1 x from pragma_table_info('tags') where name = 'keep_tasks'").get() ? 7 : db.prepare("select 1 x from pragma_table_info('notes') where name = 'auto_title'").get() ? 6 : db.prepare("select 1 x from pragma_table_info('note_tags') where name = 'position'").get() ? 5 : 4;
+  else if (have === 0 && db.prepare("select 1 x from pragma_table_info('notes') where name = 'on_list'").get()) have = db.prepare("select 1 x from pragma_table_info('users') where name = 'access_id'").get() ? SCHEMA_VERSION : db.prepare("select 1 x from pragma_table_info('tags') where name = 'retired'").get() ? 8 : db.prepare("select 1 x from pragma_table_info('tags') where name = 'keep_tasks'").get() ? 7 : db.prepare("select 1 x from pragma_table_info('notes') where name = 'auto_title'").get() ? 6 : db.prepare("select 1 x from pragma_table_info('note_tags') where name = 'position'").get() ? 5 : 4;
   if (have > SCHEMA_VERSION) throw new Error(`This database is from a newer TurboKeep (schema ${have}, this server knows ${SCHEMA_VERSION}). Update the server, or restore a backup.`);
   if (have === SCHEMA_VERSION) { db.exec(`pragma user_version = ${SCHEMA_VERSION}`); return; }
   db.exec('begin immediate');
