@@ -69,7 +69,7 @@ private fun Connect(store: Store) {
         Text("Connect to TurboKeep", style = MaterialTheme.typography.headlineMedium)
         OutlinedTextField(code, { code = it }, field, label = { Text("Pairing code (KEEP1-…)") }, maxLines = 4)
         Text("In TurboKeep in your browser: Settings > This app > Pair a phone.", style = MaterialTheme.typography.bodySmall, color = LocalPalette.current.muted)
-        Button(onClick = { store.pair(code) }, field, enabled = code.isNotBlank() && !store.busy, shapes = ButtonDefaults.shapes()) { Text("Pair") }
+        Button(onClick = { store.pair(code) }, modifier = field, enabled = code.isNotBlank() && !store.busy, shapes = ButtonDefaults.shapes()) { Text("Pair") }
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
         OutlinedTextField(url, { url = it }, field, label = { Text("Server address") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
         OutlinedTextField(user, { user = it }, field, label = { Text("Username") }, singleLine = true, keyboardOptions = KeyboardOptions(autoCorrectEnabled = false))
@@ -79,7 +79,7 @@ private fun Connect(store: Store) {
             OutlinedTextField(cfId, { cfId = it }, field, label = { Text("CF-Access-Client-Id") }, singleLine = true)
             OutlinedTextField(cfSecret, { cfSecret = it }, field, label = { Text("CF-Access-Client-Secret") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
         }
-        Button(onClick = { store.signIn(url, user, password, cfId, cfSecret) }, field, enabled = url.isNotBlank() && user.isNotBlank() && password.isNotEmpty() && !store.busy, shapes = ButtonDefaults.shapes()) { Text("Sign in") }
+        Button(onClick = { store.signIn(url, user, password, cfId, cfSecret) }, modifier = field, enabled = url.isNotBlank() && user.isNotBlank() && password.isNotEmpty() && !store.busy, shapes = ButtonDefaults.shapes()) { Text("Sign in") }
         if (store.busy) LoadingIndicator()
         store.connectError?.let { Text(it, color = LocalPalette.current.bad) }
     }
