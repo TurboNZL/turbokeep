@@ -3,9 +3,8 @@ package app.turbokeep.android
 import android.content.Context
 
 /**
- * What the native side (the widget, quick add, updates) needs to know. The web page keeps the server address, the API token and the Cloudflare
- * Access service token in its own settings and hands them over through the bridge (setServer / setAccess, as in TurboMusic), so the widget can talk to
- * the server without the web page being open.
+ * What the app remembers on this phone: the server's address, the API token and the Cloudflare Access service token (the app, the widgets and quick add all
+ * use them), the look, and each widget's choices.
  */
 class ServerPrefs(context: Context) {
     private val p = context.applicationContext.getSharedPreferences("turbokeep", Context.MODE_PRIVATE)
@@ -32,6 +31,27 @@ class ServerPrefs(context: Context) {
     var lastUpdateCheck: Long
         get() = p.getLong("lastUpdateCheck", 0L)
         set(v) { p.edit().putLong("lastUpdateCheck", v).apply() }
+
+    /** the app's look: a UI style, and a palette or "system" (purple in the phone's light or dark). "" = never chosen */
+    var style: String
+        get() = p.getString("style", "") ?: ""
+        set(v) { p.edit().putString("style", v).apply() }
+    var palette: String
+        get() = p.getString("palette", "") ?: ""
+        set(v) { p.edit().putString("palette", v).apply() }
+    /** the order each page and tag was given (JSON: sort key -> order), where tasks also show under their tags, the order of the pages, the note font */
+    var sorts: String
+        get() = p.getString("sorts", "{}") ?: "{}"
+        set(v) { p.edit().putString("sorts", v).apply() }
+    var tasksInTags: String
+        get() = p.getString("tasksInTags", "NEVER") ?: "NEVER"
+        set(v) { p.edit().putString("tasksInTags", v).apply() }
+    var pages: String
+        get() = p.getString("pages", "") ?: ""
+        set(v) { p.edit().putString("pages", v).apply() }
+    var monoNotes: Boolean
+        get() = p.getBoolean("monoNotes", false)
+        set(v) { p.edit().putBoolean("monoNotes", v).apply() }
 
     /** the widgets' look (shared by all of them): text size (1 = normal, down to 0.5), the space between items in dp (below 0 the items sit tighter than their normal padding), and the order ("manual" = the same order as in the app) */
     var widgetZoom: Float
@@ -61,7 +81,7 @@ class ServerPrefs(context: Context) {
     var widgetAccent: String
         get() = p.getString("widgetAccent", "theme") ?: "theme"
         set(v) { p.edit().putString("widgetAccent", v).apply() }
-    /** the font: "app" (the app's own UI style) or an engine style id; and the look the page last sent (JSON, see WidgetTheme.parseAppLook) */
+    /** the font: "app" (the app's own UI style) or an engine style id; and the look the app is wearing (JSON, see WidgetTheme.parseAppLook) */
     var widgetFont: String
         get() = p.getString("widgetFont", "app") ?: "app"
         set(v) { p.edit().putString("widgetFont", v).apply() }

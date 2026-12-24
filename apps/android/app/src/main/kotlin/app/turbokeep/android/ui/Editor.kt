@@ -1,0 +1,133 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalSharedTransitionApi::class, ExperimentalLayoutApi::class)
+
+// One item, open: title, text, tags, date, progress. The title and text save by themselves (core/Saver.kt); everything else at once.
+package app.turbokeep.android.ui
+
+import androidx.compose.animation.*
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import app.turbokeep.android.core.Save
+import app.turbokeep.android.core.linkedNotes
+import app.turbokeep.android.core.markdown
+
+/** A text box that keeps its own cursor while the store keeps the text. */
+@Composable
+private fun Typed(value: String, set: (String) -> Unit, hint: String, modifier: Modifier, enabled: Boolean, style: androidx.compose.ui.text.TextStyle, focus: FocusRequester? = null) {
+    var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    // the text changed from outside (a long title moved, "use theirs"): take it, and leave the cursor at its end
+    if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
+    TextField(field, { val changed = it.text != field.text; field = it; if (changed) set(it.text) }, modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier), enabled = enabled, textStyle = style, colors = bareField(),
+        placeholder = { Text(hint, style = style) }, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
+}
+
+@Composable
+fun Editor(store: Store, open: Open, shared: SharedTransitionScope, visibility: AnimatedVisibilityScope) {
+    val p = LocalPalette.current
+    val behind = rememberGraphicsLayer()
+    val density = LocalDensity.current
+    var top by remember { mutableIntStateOf(0) }
+    var picking by remember { mutableStateOf<Boolean?>(null) } // true: send to the tags chosen
+    var dating by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(false) }
+    var sure by remember { mutableStateOf(false) }
+    val n = open.note
+    val ready = open.saver != null // typing waits until the whole note is here, or a preview would be saved over it
+    val md = n?.noteType == "markdown"
+    var editing by remember(open.id) { mutableStateOf(false) } // a Markdown note shows its rendering until you tap it
+    val title = remember { FocusRequester() }
+    LaunchedEffect(ready) {
+        if (!ready) return@LaunchedEffect
+        if (open.focus) title.requestFocus()
+        // the widget's "Send to tags": an item that has tags goes straight to them, one without asks which
+        if (open.pickTags) open.note?.let { if (it.tags.isEmpty()) picking = true else if (it.onList) store.setTags(it, it.tags, send = true) }
+    }
+    with(shared) {
+        Box(Modifier.fillMaxSize().sharedBounds(rememberSharedContentState(open.id), visibility, boundsTransform = { _, _ -> spring(dampingRatio = 0.85f, stiffness = 380f) }, resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds).background(p.bg)) {
+            Box(Modifier.fillMaxSize().behindGlass(behind).wash()) {
+                if (n == null) LoadingIndicator(Modifier.align(Alignment.Center))
+                else Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 14.dp).padding(top = with(density) { top.toDp() } + 6.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    open.theirs?.let {
+                        Section("Changed on another device") {
+                            Text("This note was changed somewhere else after you opened it. Your edits are not saved yet.", style = MaterialTheme.typography.bodyMedium)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { KButton("Keep mine", strong = true) { store.keepMine() }; KButton("Use theirs") { store.useTheirs() } }
+                        }
+                    }
+                    val can = ready && !n.trashed
+                    Typed(n.title, { store.typed("title", it) }, "Title", Modifier, can, MaterialTheme.typography.headlineSmall, title)
+                    val body = MaterialTheme.typography.bodyLarge.let { if (store.monoNotes) it.copy(fontFamily = FontFamily.Monospace) else it }
+                    if (md && !editing && n.text.isNotBlank()) MarkdownText(remember(n.text) { markdown(n.text) }, Modifier.fillMaxWidth().heightIn(min = 140.dp).clickable(remember { MutableInteractionSource() }, null, enabled = can) { editing = true }.padding(16.dp), openNote = store::openNote)
+                    else Typed(n.text, { store.typed("text", it) }, "Description, notes, anything…", Modifier.heightIn(min = 140.dp), can, body)
+                    if (md && editing) KButton("Show the result") { editing = false }
+
+                    val links = remember(n.text) { linkedNotes(n.text).filter { it != n.id } }
+                    if (links.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                        Small("Links to")
+                        for (id in links) Chip(store.nameOf(id) ?: "…", false) { store.openNote(id) }
+                    }
+
+                    if (n.trashed) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { KButton("Restore", strong = true) { store.restore(n) }; KButton("Delete forever", bad = true) { sure = true } }
+                    else Column(Modifier.fillMaxWidth().card().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            for (t in n.tags) Chip("$t  ×", false) { store.setTags(n, n.tags - t) }
+                            Chip("Add tags", false) { picking = false }
+                        }
+                        if (n.onList) {
+                            Progress(n) { store.setProgress(n, it) }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { KButton(n.dueDate?.let { "Due ${dayLabel(it)}" } ?: "Set a due date") { dating = true }; KButton("Send to tags") { if (n.tags.isEmpty()) picking = true else store.setTags(n, n.tags, send = true) } }
+                        } else KButton("Send to tasks") { store.toTasks(n) }
+                        Toggle("Markdown", md) { on -> store.typed("noteType", if (on) "markdown" else "plain-text"); editing = !on }
+                    }
+                    Small("Created ${dayLabel(n.createdAt)} · ${n.text.length} characters")
+                }
+            }
+            Row(Modifier.onSizeChanged { top = it.height }.statusBarsPadding().padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth().bar(behind).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { store.close() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                Text(open.status.label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = when (open.status) { Save.SAVED -> p.muted; Save.DIRTY, Save.SAVING -> p.warn; else -> p.bad })
+                if (n != null) {
+                    if (!n.trashed) {
+                        IconToggleButton(checked = n.pinned, onCheckedChange = { store.pin(n) }) { Icon(Icons.Filled.Star, "Pin", tint = if (n.pinned) p.accent else p.muted) }
+                        IconButton(onClick = { store.toggleDone(n) }) { Icon(Icons.Filled.Check, if (n.archived) "Unarchive" else "Archive", tint = if (n.archived || n.id in store.finishing) p.accent else p.fg) }
+                        IconButton(onClick = { store.bin(n) }) { Icon(Icons.Filled.Delete, "Move to the bin") }
+                    }
+                    Box {
+                        IconButton(onClick = { more = true }) { Icon(Icons.Filled.MoreVert, "More") }
+                        DropdownMenu(more, { more = false }) {
+                            DropdownMenuItem({ Text("Copy link") }, { more = false; store.copyLink(n) })
+                            DropdownMenuItem({ Text("Download") }, { more = false; store.download(n) })
+                        }
+                    }
+                }
+            }
+            Box(Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(12.dp)) { NoticeBar(store) }
+        }
+    }
+    picking?.let { send -> n?.let { note -> TagPicker(store, note.tags, send, onDismiss = { picking = null }) { picking = null; store.setTags(note, it, send) } } }
+    if (dating && n != null) DuePicker(n, { dating = false }) { store.setDue(n, it) }
+    if (sure && n != null) Confirm("Delete “${n.name}” for good?", "Delete", { sure = false }) { store.deleteForever(n) }
+}

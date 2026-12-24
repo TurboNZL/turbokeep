@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""Uses the app on a running emulator as a person would, and checks on the server that it happened. Needs TK_TOKEN and the server on :47901."""
+import base64, json, os, re, subprocess, sys, time, urllib.request, xml.etree.ElementTree as ET
+
+APP = "turbonzl.turbokeep.android"
+CODE = "app.turbokeep.android"
+TOKEN = os.environ["TK_TOKEN"]
+os.makedirs("shots", exist_ok=True)
+
+def api(method, path, body=None):
+    r = urllib.request.Request("http://127.0.0.1:47901" + path, method=method, data=None if body is None else json.dumps(body).encode(),
+                               headers={"Authorization": "Bearer " + TOKEN, "Content-Type": "application/json"})
+    return json.load(urllib.request.urlopen(r))
+
+def adb(*args):
+    return subprocess.run(["adb", *args], check=True, capture_output=True).stdout
+
+def shot(name):
+    open(f"shots/{name}.png", "wb").write(adb("exec-out", "screencap", "-p"))
+
+def nodes():
+    for _ in range(5):
+        try:
+            adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+            return list(ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml")).iter("node"))
+        except (subprocess.CalledProcessError, ET.ParseError):
+            time.sleep(2)
+    return []
+
+def find(label, exact=False, tries=10):
+    for _ in range(tries):
+        for n in nodes():
+            for have in (n.get("text", ""), n.get("content-desc", "")):
+                if have == label or (not exact and label in have):
+                    x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+                    return (x1 + x2) // 2, (y1 + y2) // 2
+        time.sleep(1.5)
+    shot("missing")
+    print([(n.get("text"), n.get("content-desc")) for n in nodes() if n.get("text") or n.get("content-desc")])
+    sys.exit(f"nothing on screen says {label!r}")
+
+def tap(label, exact=False, wait=2.0):
+    x, y = find(label, exact)
+    adb("shell", "input", "tap", str(x), str(y))
+    time.sleep(wait)
+
+def type_(text):
+    # in pieces: a long string typed in one go arrives cut short on the emulator
+    for i in range(0, len(text), 16):
+        adb("shell", "input", "text", text[i:i + 16].replace(" ", "%s"))
+        time.sleep(0.6)
+    time.sleep(1.5)
+
+def back():
+    adb("shell", "input", "keyevent", "4")
+    time.sleep(2)
+
+def check(what, ok):
+    print(("ok   " if ok else "FAIL ") + what)
+    if not ok:
+        shot("failed")
+        sys.exit(1)
+
+def titles(query="list=1"):
+    return [n["title"] for n in api("GET", "/api/notes?" + query)]
+
+def start(*args, wait=3.0):
+    adb("shell", "am", "start", *args)
+    time.sleep(wait)
+
+def launch(wait=8.0):
+    start("-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-n", f"{APP}/{CODE}.MainActivity", wait=wait)
+
+def swipe_up():
+    adb("shell", "input", "swipe", "540", "1500", "540", "700", "400")
+    time.sleep(1.5)
+
+for body in [{"title": "Water the plants", "onList": True}, {"title": "Ring the dentist", "text": "Ask about Friday", "onList": True, "dueDate": "2030-01-05T12:00:00.000Z"},
+             {"title": "Book flights", "onList": True, "pinned": True}, {"title": "Sales figures", "text": "# Up\n\n- north **12%**\n- south 3%", "noteType": "markdown", "onList": False, "tags": ["work.reports"]},
+             {"title": "Paint the fence", "onList": True, "tags": ["home"]}, {"title": "Old idea", "onList": False, "trashed": True}]:
+    api("POST", "/api/notes", body)
+api("PATCH", "/api/tags", {"title": "work.reports", "emoji": "📈", "color": "2f80ed"})
+api("PATCH", "/api/tags", {"title": "home", "emoji": "🏡", "color": "2fb344"})
+
+# ---- the update: the released app, signed in, then this one over it ----
+if len(sys.argv) > 2:
+    adb("install", "-r", sys.argv[2])
+    prefs = f'<?xml version="1.0" encoding="utf-8" standalone="yes" ?><map><string name="serverUrl">http://10.0.2.2:47901</string><string name="token">{TOKEN}</string><long name="lastUpdateCheck" value="9999999999999" /></map>'
+    open("/tmp/turbokeep.xml", "w").write(prefs)
+    adb("root"); time.sleep(3); adb("wait-for-device")
+    owner = adb("shell", "stat", "-c", "%u:%g", f"/data/data/{APP}").decode().strip()
+    adb("push", "/tmp/turbokeep.xml", "/data/local/tmp/turbokeep.xml")
+    adb("shell", f"mkdir -p /data/data/{APP}/shared_prefs && cp /data/local/tmp/turbokeep.xml /data/data/{APP}/shared_prefs/ && chown -R {owner} /data/data/{APP}/shared_prefs && restorecon -R /data/data/{APP}")
+    adb("install", "-r", sys.argv[1])
+    launch(12)
+    check("after updating the released app, it is still signed in", find("Ring the dentist", exact=True) is not None)
+    shot("0-updated")
+    adb("uninstall", APP)
+adb("install", "-r", sys.argv[1])
+
+# ---- pairing, by the link a QR code holds ----
+launch(10)
+shot("1-connect")
+code = api("POST", "/api/pair", {"address": "http://10.0.2.2:47901"})["code"]
+start("-a", "android.intent.action.VIEW", "-d", f"'turbokeep://pair?code={code}'")
+shot("2-pair")
+tap("Connect", exact=True, wait=5)
+find("Ring the dentist", exact=True)
+time.sleep(4)
+shot("3-home")
+
+# ---- the list ----
+tap("Add something")
+type_("Buy milk")
+adb("shell", "input", "keyevent", "66")
+time.sleep(3)
+back()
+check("an item added on the phone is on the server", "Buy milk" in titles())
+tap("Archive: Water the plants", wait=4)
+check("a ticked item is archived", "Water the plants" in titles("view=archived"))
+tap("Undo", exact=True, wait=3)
+check("undo brings it back to the list", "Water the plants" in titles())
+tap("Ring the dentist", exact=True)
+find("Send to tags", exact=True)
+shot("4-expanded")
+tap("Ring the dentist", exact=True)
+before = titles()
+x1, y1 = find("Move Ring the dentist"); x2, y2 = find("Move Paint the fence")
+adb("shell", "input", "draganddrop", str(x1), str(y1), str(x2), str(y2 + (60 if y2 > y1 else -60)), "2500")
+time.sleep(4)
+after = titles()
+shot("5-dragged")
+check(f"dragging changes the order on the server: {before} -> {after}", before != after and sorted(before) == sorted(after) and after[0] == "Book flights")
+
+# ---- tags, search, the other pages ----
+tap("Tags", exact=True)
+shot("6-tags")
+tap("– reports", wait=4)
+find("Sales figures", exact=True)
+shot("7-tag")
+back()
+tap("Search Home")
+type_("fence")
+adb("shell", "input", "keyevent", "66")
+time.sleep(4)
+find("Paint the fence", exact=True)
+shot("8-search")
+back()
+tap("Bin", exact=True, wait=4)
+find("Old idea", exact=True)
+shot("9-bin")
+tap("Archive", exact=True, wait=3)
+tap("Home", exact=True, wait=3)
+
+# ---- the editor ----
+tap("Edit Ring the dentist", wait=3)
+shot("10-editor")
+tap("Ask about Friday")
+adb("shell", "input", "keyevent", "123")  # to the end
+type_(" at noon")
+time.sleep(3)
+saved = next(n for n in api("GET", "/api/notes?list=1") if n["title"] == "Ring the dentist")
+check(f"typing is saved by itself: {saved['text']!r}", saved["text"] == "Ask about Friday at noon")
+back()
+tap("Back", exact=True)
+note = next(n for n in api("GET", "/api/notes?tag=work") if n["title"] == "Sales figures")["id"]
+start("-n", f"{APP}/{CODE}.MainActivity", "--es", "path", f"/home/{note}", wait=5)
+find("north")
+shot("11-markdown")
+tap("Back", exact=True)
+
+# ---- every style ----
+tap("Settings", exact=True, wait=3)
+shot("12-settings")
+for i, style in enumerate(["Expressive", "Groove", "Jam", "Play", "Wired"]):
+    tap(style, exact=True)
+    tap("Home", exact=True, wait=3)
+    shot(f"13-{style.lower()}")
+    tap("Settings", exact=True)
+start("-n", f"{APP}/{CODE}.MainActivity", "--es", "path", "/settings?tab=app", wait=4)
+tap("Test connection", exact=True, wait=4)
+find("Connected as tester")
+shot("14-this-app")
+
+# ---- share into it, and the widgets' own window ----
+start("-a", "android.intent.action.SEND", "-t", "text/plain", "--es", "android.intent.extra.TEXT", "'Shared from elsewhere'", "-n", f"{APP}/{CODE}.QuickAddActivity")
+shot("15-share")
+tap("Add", exact=True, wait=4)
+check("shared text is on the list", "Shared from elsewhere" in titles())
+start("-n", f"{APP}/{CODE}.WidgetSettingsActivity")
+shot("16-widget-settings")
+back()
+
+# ---- a token taken away on the server: asks to pair again, and remembers the address ----
+for t in api("GET", "/api/tokens"):
+    if t["name"] == "Paired device":
+        api("DELETE", "/api/tokens/" + t["id"])
+adb("shell", "am", "force-stop", APP)
+launch(8)
+find("signed out")
+find("http://10.0.2.2:47901")
+shot("17-signed-out")
+crashes = subprocess.run(["adb", "logcat", "-d", "-b", "crash"], capture_output=True, text=True).stdout
+check("nothing crashed", APP not in crashes)

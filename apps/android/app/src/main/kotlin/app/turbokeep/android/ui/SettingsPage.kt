@@ -1,0 +1,220 @@
+@file:OptIn(ExperimentalLayoutApi::class)
+
+package app.turbokeep.android.ui
+
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import app.turbokeep.android.BuildConfig
+import app.turbokeep.android.WidgetSettingsActivity
+import app.turbokeep.android.core.*
+import app.turbokeep.android.update.AppUpdater
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+private val TABS = listOf("Appearance", "Items", "Import & export", "Account", "This app")
+
+@Composable
+fun SettingsPage(store: Store, room: PaddingValues) {
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(room), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Settings", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 4.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { TABS.forEachIndexed { i, t -> Chip(t, store.settingsTab == i) { store.settingsTab = i } } }
+        when (store.settingsTab) { 0 -> Appearance(store); 1 -> Items(store); 2 -> ImportExport(store); 3 -> Account(store); else -> ThisApp(store) }
+    }
+}
+
+@Composable
+private fun Appearance(store: Store) {
+    val p = LocalPalette.current
+    Section("Style") { FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { for (l in LOOKS) Chip(l.label, store.style == l.id) { store.chooseStyle(l.id) } } }
+    Section("Colours") {
+        Chip("Follow the phone's light or dark", store.palette == "system") { store.choosePalette("system") }
+        for ((name, dark) in listOf("Dark" to true, "Light" to false)) {
+            Small(name)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (q in store.palettes.filter { it.dark == dark }) {
+                    val on = store.palette == q.id
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).background(q.bg).border(if (on) 3.dp else 1.dp, if (on) p.fg else p.line, RoundedCornerShape(22.dp)).clickable { store.choosePalette(q.id) }.semantics { contentDescription = q.label }.padding(11.dp).clip(RoundedCornerShape(11.dp)).background(q.accent))
+                }
+            }
+        }
+        Small("Widgets set to “Match the app” change with it. Style packs from the engine's extras are for the browser only.")
+    }
+    Section("Order of the pages") {
+        for (page in store.pages) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(page.label, Modifier.weight(1f))
+            TextButton(onClick = { store.movePage(page, -1) }, enabled = page != store.pages.first()) { Text("Earlier") }
+            TextButton(onClick = { store.movePage(page, 1) }, enabled = page != store.pages.last()) { Text("Later") }
+        }
+        Small("The first one is where the app opens after Back.")
+    }
+}
+
+@Composable
+private fun Items(store: Store) {
+    var rows by remember { mutableStateOf<List<Api.TagCounts>?>(null) }
+    var editing by remember { mutableStateOf<TreeTag?>(null) }
+    LaunchedEffect(editing, store.tags) { store.ask { it.allTags() }.onSuccess { rows = it } }
+    Section("Editor") { Toggle("Monospace font for descriptions", store.monoNotes) { store.chooseMono(it) } }
+    Section("Tasks in tags") {
+        Small("By default a tag lists only the notes you sent to it, not the tasks that carry it. Choose where those tasks also show under the tag.")
+        for (t in TasksInTags.entries) Row(Modifier.fillMaxWidth().clickable { store.chooseTasksInTags(t) }, verticalAlignment = Alignment.CenterVertically) { RadioButton(store.tasksInTags == t, { store.chooseTasksInTags(t) }); Text(t.label, style = MaterialTheme.typography.bodyMedium) }
+    }
+    Section("Tags") {
+        Small("Every tag, wherever its notes are. Tap one to change its name, emoji or colour, or to delete it. A tag with nothing under it goes by itself.")
+        val all = rows
+        if (all != null && all.isEmpty()) Small("No tags yet.")
+        for (t in tagTree(all.orEmpty().map { it.tag }, all = true)) {
+            val c = all?.firstOrNull { it.tag.title == t.tag.title }
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(minOf(LocalLook.current.card, 10.dp))).clickable { editing = t }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.width(5.dp).height(26.dp).background(hex(t.tag.color) ?: LocalPalette.current.line))
+                Spacer(Modifier.width((t.depth * 14).dp))
+                if (t.tag.emoji.isNotEmpty()) Emoji(store, t.tag.emoji)
+                Text(t.name, Modifier.weight(1f), maxLines = 1)
+                Small(if (c == null) "parent" else listOf(c.notes to "notes", c.tasks to "tasks", c.archived to "archived", c.trashed to "binned").filter { it.first > 0 }.joinToString(" · ") { "${it.first} ${it.second}" })
+            }
+        }
+    }
+    editing?.let { TagEditor(store, it) { editing = null } }
+}
+
+private class Kind(val id: String, val title: String, val about: String, val exports: List<Triple<String, String, String>>, val hint: String, val many: Boolean)
+private val KINDS = listOf(
+    Kind("turbokeep", "TurboKeep backup", "Everything: items, tags with their looks, dates, progress, your order, the archive and the bin.", listOf(Triple("Export a backup", "/api/export/turbokeep", "turbokeep.zip")), "A zip made by TurboKeep's export. What is already here is skipped, so importing twice is safe.", false),
+    Kind("standardnotes", "Standard Notes", "Its decrypted backup zip, or plain text files.", listOf(Triple("Export a backup", "/api/export/standardnotes", "standard-notes.zip"), Triple("Text files only", "/api/export/standardnotes?plain=1", "notes-plaintext.zip")), "The decrypted zip, its JSON file, or .txt and .md files.", true),
+    Kind("vikunja", "Vikunja", "Its data export zip: your task list, with tags as labels.", listOf(Triple("Export tasks", "/api/export/vikunja", "vikunja.zip")), "The zip from Vikunja's Settings > Export your data.", false),
+)
+
+@Composable
+private fun ImportExport(store: Store) {
+    Small("Exports are saved to this phone's Downloads folder.")
+    for (k in KINDS) Section(k.title) {
+        val scope = rememberCoroutineScope()
+        var files by remember { mutableStateOf<List<Uri>>(emptyList()) }
+        var report by remember { mutableStateOf<JSONObject?>(null) }
+        var error by remember { mutableStateOf<String?>(null) }
+        var busy by remember { mutableStateOf(false) }
+        fun run(dry: Boolean) { busy = true; error = null; scope.launch { try { report = store.import(k.id, files, dry); if (!dry) files = emptyList() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = e.message; report = null } finally { busy = false } } }
+        val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) { files = if (k.many) it else it.take(1); report = null; run(true) } }
+        Small(k.about)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((label, path, name) in k.exports) KButton(label) { store.export(path, name) }
+            KButton("Import…", enabled = !busy) { pick.launch(arrayOf("*/*")) }
+        }
+        Small(k.hint)
+        error?.let { Text(it, color = LocalPalette.current.bad, style = MaterialTheme.typography.bodyMedium) }
+        report?.let { r ->
+            val counts = listOf("notes" to "items", "skipped" to "already here", "tags" to "new tags").filter { r.has(it.first) }.joinToString(", ") { "${r.getInt(it.first)} ${it.second}" }
+            Text((if (r.optBoolean("dry")) "Would import: " else "Imported: ") + counts, style = MaterialTheme.typography.bodyMedium)
+            r.optJSONArray("warnings")?.let { w -> for (i in 0 until w.length()) Small(w.getString(i), LocalPalette.current.warn) }
+            if (r.optBoolean("dry")) KButton("Import", strong = true, enabled = !busy) { run(false) }
+        }
+    }
+}
+
+@Composable
+private fun Account(store: Store) {
+    val scope = rememberCoroutineScope()
+    var me by remember { mutableStateOf("") }
+    var tokens by remember { mutableStateOf<List<Api.Token>>(emptyList()) }
+    var name by remember { mutableStateOf("") }
+    var made by remember { mutableStateOf<String?>(null) }
+    var revoke by remember { mutableStateOf<Api.Token?>(null) }
+    suspend fun load() { store.ask { it.tokens() }.onSuccess { tokens = it } }
+    LaunchedEffect(Unit) { store.ask { it.me() }.onSuccess { me = it.username }; load() }
+    Section("Account") { Text("Signed in as $me"); KButton("Sign out", bad = true) { store.signOut() } }
+    Section("Change password") {
+        var current by remember { mutableStateOf("") }
+        var next by remember { mutableStateOf("") }
+        val keys = KeyboardOptions(keyboardType = KeyboardType.Password)
+        KField(current, { current = it }, "Current password", hide = PasswordVisualTransformation(), keys = keys)
+        KField(next, { next = it }, "New password (at least 10 characters)", hide = PasswordVisualTransformation(), keys = keys)
+        KButton("Change password", enabled = current.isNotEmpty() && next.length >= 10) { scope.launch { store.ask { it.changePassword(current, next) }.fold({ current = ""; next = ""; store.say("Password changed. Browsers that were signed in are signed out.") }, { store.say(it.message ?: "Could not change it") }) } }
+    }
+    Section("API tokens") {
+        Small("One for each paired phone, and for scripts. A token can do everything you can, so treat it like a password.")
+        KField(name, { name = it }, "What is it for?")
+        KButton("Create", enabled = name.isNotBlank()) { scope.launch { store.ask { it.createToken(name.trim()) }.fold({ made = it; name = ""; load() }, { store.say(it.message ?: "Could not create it") }) } }
+        made?.let { Small("Copy it now. It is not shown again."); SelectionContainer { Text(it, style = MaterialTheme.typography.bodySmall) }; KButton("Copy") { store.copy(it) } }
+        for (t in tokens) Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Text(t.name); Small("Made ${dayLabel(t.createdAt)} · ${t.lastUsed?.let { "used ${dayLabel(it)}" } ?: "never used"}") }
+            TextButton(onClick = { revoke = t }) { Text("Revoke", color = LocalPalette.current.bad) }
+        }
+    }
+    revoke?.let { t -> Confirm("Revoke “${t.name}”? Whatever uses it is signed out. If it is this phone's, that is this app.", "Revoke", { revoke = null }) { scope.launch { store.ask { it.deleteToken(t.id) }; load() } } }
+}
+
+@Composable
+private fun ThisApp(store: Store) {
+    val context = LocalContext.current
+    val browser = LocalUriHandler.current
+    val u = store.update
+    Section("App") {
+        Text("Version ${BuildConfig.VERSION_NAME}")
+        when (u.status) {
+            "checking" -> Small("Looking for a new version…"); "downloading" -> Small("Downloading ${u.version} ${u.percent ?: 0}%"); "ready" -> Text("Version ${u.version} is downloaded and ready to install.")
+            "none" -> Small(u.message ?: "You have the newest version."); "error" -> Small("Could not check: ${u.message}", LocalPalette.current.bad)
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (u.status == "ready") KButton("Install ${u.version}", strong = true) { AppUpdater.install(context) } else KButton("Check for updates", enabled = u.status != "checking" && u.status != "downloading") { AppUpdater.check(context) }
+            KButton("Widget settings") { context.startActivity(Intent(context, WidgetSettingsActivity::class.java)) }
+        }
+    }
+    Section("Server") {
+        var result by remember { mutableStateOf("") }
+        var code by remember { mutableStateOf("") }
+        Text(store.prefs.serverUrl)
+        Small(if (store.prefs.cfId.isEmpty()) "No Cloudflare Access service token" else "With a Cloudflare Access service token")
+        KButton("Test connection") { result = "Checking…"; store.test { result = it } }
+        if (result.isNotEmpty()) Small(result)
+        KField(code, { code = it }, "Pair again with a new code", single = false)
+        if (code.isNotBlank()) KButton("Pair", strong = true) { store.askToPair(code); code = "" }
+    }
+    ServerUpdate(store)
+    Section("Guides") { Small("The guides open in your browser."); KButton("Open the guides") { runCatching { browser.openUri("${store.prefs.serverUrl}/settings?tab=guides") } } }
+}
+
+/** For the first account only: brings the server to the newest version, as the button in the browser does. */
+@Composable
+private fun ServerUpdate(store: Store) {
+    var state by remember { mutableStateOf<JSONObject?>(null) }
+    var asked by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(asked) {
+        if (asked == 0 && store.ask { it.me() }.getOrNull()?.owner != true) return@LaunchedEffect
+        // it restarts while it updates: a missed answer is part of it
+        do { store.ask { it.serverUpdate() }.onSuccess { state = it }; delay(2500) } while (state?.optString("status") == "running" || state?.optBoolean("restarting") == true)
+    }
+    val s = state ?: return
+    if (!s.optBoolean("available")) return
+    Section("Server update") {
+        val status = s.optString("status")
+        val last = s.optJSONArray("log")?.let { if (it.length() > 0) it.getString(it.length() - 1) else null }
+        Small(when { s.optBoolean("restarting") -> "Restarting…"; status == "running" -> last ?: "Updating…"; status == "done" -> "Updated."; status == "error" -> "The update failed: ${last ?: "see the server's log"}"; else -> "Brings your server to the newest version. It restarts, which takes a moment." })
+        KButton("Update server", enabled = status != "running" && !s.optBoolean("restarting")) { scope.launch { store.ask { it.startServerUpdate() }.fold({ asked++ }, { store.say(it.message ?: "Could not start it") }) } }
+    }
+}
