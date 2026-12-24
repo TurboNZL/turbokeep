@@ -40,6 +40,20 @@ def nodes():
             time.sleep(2)
     return []
 
+def hanging():
+    """When Android says the app hangs: what its own thread, and the one that draws, were doing."""
+    if not any("isn't responding" in n.get("text", "") for n in nodes()):
+        return
+    adb("root"); time.sleep(3); adb("wait-for-device")
+    trace = adb("shell", "cat $(ls -t /data/anr/* | head -1)").decode(errors="replace")
+    for thread, many in (('"main"', 45), ('"RenderThread"', 40)):
+        at = trace.find(thread)
+        for l in trace[at:at + 7000].splitlines()[:many]:
+            print("CRASH " + l[:220])
+    for l in subprocess.run(["adb", "logcat", "-d"], capture_output=True, text=True).stdout.splitlines():
+        if "ANR in" in l or "Skipped" in l or "Davey" in l or "Displayed " + APP in l:
+            print("CRASH " + l[:230])
+
 def find(label, exact=False, tries=10):
     for _ in range(tries):
         for n in nodes():
@@ -48,16 +62,7 @@ def find(label, exact=False, tries=10):
                     x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
                     return (x1 + x2) // 2, (y1 + y2) // 2
         time.sleep(1.5)
-    if any("isn't responding" in n.get("text", "") for n in nodes()):
-        # what the app's own thread was doing when Android gave up on it
-        adb("root"); time.sleep(3); adb("wait-for-device")
-        trace = adb("shell", "cat $(ls -t /data/anr/* | head -1)").decode(errors="replace")
-        main = trace[trace.find('"main"'):][:6000]
-        for l in main.splitlines()[:45]:
-            print("CRASH " + l)
-        for l in subprocess.run(["adb", "logcat", "-d"], capture_output=True, text=True).stdout.splitlines():
-            if "ANR in" in l or "CPU usage" in l or "Skipped" in l or "Davey" in l:
-                print("CRASH " + l[:200])
+    hanging()
     shot("missing")
     print([(n.get("text"), n.get("content-desc")) for n in nodes() if n.get("text") or n.get("content-desc")])
     sys.exit(f"nothing on screen says {label!r}")
@@ -85,6 +90,7 @@ def check(what, ok):
     no_crash(what)
     print(("ok   " if ok else "FAIL ") + what)
     if not ok:
+        hanging()
         shot("failed")
         sys.exit(1)
 
