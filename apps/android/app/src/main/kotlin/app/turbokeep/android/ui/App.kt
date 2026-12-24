@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
@@ -173,6 +174,8 @@ private fun TopBar(store: Store, behind: GraphicsLayer, modifier: Modifier) {
     val p = LocalPalette.current
     val l = LocalLook.current
     val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(store.page) { focus.clearFocus() }
     val here = if (store.page == Page.SETTINGS) Page.HOME else store.page
     val q = store.filter(here).q
     var text by remember(here, q) { mutableStateOf(TextFieldValue(q, TextRange(q.length))) }
@@ -187,7 +190,7 @@ private fun TopBar(store: Store, behind: GraphicsLayer, modifier: Modifier) {
                 BasicTextField(
                     text, { text = it }, Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 11.dp).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = "Search $where" },
                     singleLine = true, textStyle = MaterialTheme.typography.bodyMedium.copy(color = p.fg), cursorBrush = SolidColor(p.accent),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false), keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); store.search(text.text) }),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false), keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); focus.clearFocus(); store.search(text.text) }),
                     decorationBox = { field -> Box { if (text.text.isEmpty()) Text("Search $where", color = p.muted, style = MaterialTheme.typography.bodyMedium, maxLines = 1); field() } },
                 )
                 if (text.text.isNotEmpty()) Icon(Icons.Filled.Clear, "Clear the search", tint = p.muted, modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable { text = TextFieldValue(""); if (q.isNotEmpty()) store.search("") }.padding(4.dp).size(18.dp))
@@ -195,7 +198,7 @@ private fun TopBar(store: Store, behind: GraphicsLayer, modifier: Modifier) {
             val source = remember { MutableInteractionSource() }
             Box(Modifier.squeeze(source, 0.88f).size(42.dp).clip(RoundedCornerShape(minOf(l.control, 21.dp))).background(l.strong(p)).clickable(source, null, role = Role.Button) { store.compose() }.semantics { contentDescription = "New" }, contentAlignment = Alignment.Center) { Icon(Icons.Filled.Add, null, tint = l.strongInk(p)) }
         }
-        val offers = if (focused) suggestions(text.text, store.tags) else emptyList()
+        val offers = if (focused && WindowInsets.isImeVisible) suggestions(text.text, store.tags) else emptyList()
         if (offers.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (o in offers) Box(Modifier.bar(behind, 18.dp).clickable {
                 val t = text.text.substringBeforeLast(' ', "").let { if (it.isEmpty()) "" else "$it " } + o + if (o.endsWith(":")) "" else " "
