@@ -205,7 +205,7 @@ class TasksWidgetProvider : AppWidgetProvider() {
         /** Asks the server, then redraws. Called when something changed in the app or after the widget itself changed something. */
         fun refreshInBackground(ctx: Context) = WidgetRefresh.start(ctx, announce = false)
 
-        /** What the app's page calls (through the bridge) when an item changed. */
+        /** What the app calls when an item changed. */
         fun refreshAll(ctx: Context) = refreshInBackground(ctx)
     }
 }

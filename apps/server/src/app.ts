@@ -10,6 +10,7 @@ import * as S from './store.ts';
 import { exportStandardNotes, exportTurboKeep, exportVikunja, importStandardNotes, importTurboKeep, importVikunja } from './io.ts';
 import { VERSION } from './version.ts';
 import type { Updater } from './update.ts';
+import { cameThroughAccess, cleanAddress, getAccess, pairCode, setAccess, tryAddress } from './pair.ts';
 
 export { VERSION };
 type Env = { Variables: { user: AuthUser } };
@@ -136,6 +137,33 @@ export function createApp(db: DB, cfg: Config, setup: { code: string | null } = 
     return c.json({ token: secret }, 201);
   });
   app.delete('/api/tokens/:id', (c) => { run(db, "delete from sessions where user_id = ? and kind = 'api' and substr(token_hash,1,16) = ?", c.get('user').id, c.req.param('id')); return c.json({ ok: true }); });
+
+  // ---- pairing a phone (pair.ts) ----
+  // the secret is never sent back except inside a pairing code
+  app.get('/api/access', (c) => { const a = getAccess(db, c.get('user').id); return c.json({ id: a.id, saved: !!(a.id && a.secret), behindAccess: cameThroughAccess(c) }); });
+  app.put('/api/access', async (c) => {
+    const b = await c.req.json().catch(() => ({}));
+    const id = String(b.id ?? '').trim(), secret = String(b.secret ?? '').trim();
+    if (!id !== !secret) throw new S.HttpError(400, 'A service token has two parts: the Client ID and the Client Secret');
+    if (/[^\x21-\x7e]/.test(id + secret) || id.length > 200 || secret.length > 200) throw new S.HttpError(400, 'That does not look like a service token');
+    setAccess(db, c.get('user').id, { id, secret });
+    return c.json({ ok: true });
+  });
+  app.post('/api/pair', async (c) => {
+    const b = await c.req.json().catch(() => ({}));
+    const address = cleanAddress(b.address);
+    if (!address) throw new S.HttpError(400, 'Type the address the phone should use, like https://keep.example.com');
+    const access = getAccess(db, c.get('user').id), has = !!(access.id && access.secret);
+    const check = await tryAddress(address, access);
+    // a code that Cloudflare Access would turn away is not handed out: it says what is missing instead
+    if (check === 'refused') throw new S.HttpError(409, has
+      ? 'Cloudflare Access turned the saved service token away. Make a new one in Zero Trust (Access > Service credentials), check that the application has a policy with the action Service Auth that includes it, and save it here again.'
+      : 'This address is behind Cloudflare Access, so the phone needs a service token. Save one here first.', { needsAccess: true });
+    const own = new URL(address).host === (c.req.header('x-forwarded-host')?.split(',')[0]?.trim() || c.req.header('host'));
+    if (!has && check !== 'ok' && own && cameThroughAccess(c)) throw new S.HttpError(409, 'You came here through Cloudflare Access, so the phone needs a service token. Save one here first.', { needsAccess: true });
+    const { secret } = createSession(db, c.get('user').id, 'api', 'Paired device', null);
+    return c.json({ code: pairCode(address, secret, access), access: has, check }, 201);
+  });
 
   // ---- notes (one kind of thing: on the Home list or filed under tags) ----
   const uid = (c: any) => (c.get('user') as AuthUser).id;

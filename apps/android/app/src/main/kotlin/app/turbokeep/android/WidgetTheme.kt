@@ -29,7 +29,7 @@ object WidgetTheme {
     private fun p(x: WidgetThemes.P) = Palette(x.bg, x.surface, x.line, x.fg, x.muted, x.bad, x.accent, x.dark)
     private fun fallback(night: Boolean) = p(WidgetThemes.palette(if (night) DEFAULT_PALETTE else "turbokeep-light")!!)
 
-    /** the colours the page last sent (`setWidgetLook`), as {"ui", "bg", "surface", "line", "fg", "muted", "accent", "bad"} with #rrggbb values; null when none or unreadable */
+    /** the colours the app is wearing (Store.wear), as {"ui", "bg", "surface", "line", "fg", "muted", "accent", "bad"} with #rrggbb values; null when none or unreadable */
     class AppLook(val ui: String, val palette: Palette)
     fun parseAppLook(json: String?): AppLook? {
         if (json.isNullOrBlank()) return null

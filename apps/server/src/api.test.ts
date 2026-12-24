@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { strToU8, unzipSync } from 'fflate';
 import { createApp } from './app.ts';
 import { loadConfig } from './config.ts';
@@ -508,5 +508,46 @@ describe('tag looks, list excerpts, compression', () => {
     const r = await call('GET', '/api/notes', undefined, { 'accept-encoding': 'gzip' });
     expect(r.headers.get('content-encoding')).toBe('gzip');
     expect(((await r.arrayBuffer()).byteLength)).toBeLessThan(2000);
+  });
+});
+
+describe('pairing a phone', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  const read = (code: string) => JSON.parse(Buffer.from(code.replace('KEEP1-', ''), 'base64url').toString());
+  const sent: Record<string, string>[] = [];
+  /** the address as the phone would meet it: Cloudflare Access in front when `token` is given */
+  const outside = (token?: { id: string; secret: string }) => { sent.length = 0; vi.stubGlobal('fetch', async (_url: string, o: { headers: Record<string, string> }) => {
+    sent.push(o.headers);
+    if (token && (o.headers['CF-Access-Client-Id'] !== token.id || o.headers['CF-Access-Client-Secret'] !== token.secret)) return new Response(null, { status: 302, headers: { location: 'https://x.cloudflareaccess.com/cdn-cgi/access/login' } });
+    return Response.json({ ok: true });
+  }); };
+
+  it('without Cloudflare Access: the address and a token that works', async () => {
+    outside();
+    const r = await json('POST', '/api/pair', { address: 'https://keep.example.com/home' });
+    expect([r.status, r.body.check, r.body.access]).toEqual([201, 'ok', false]);
+    const p = read(r.body.code);
+    expect(p).toEqual({ u: 'https://keep.example.com', t: expect.stringMatching(/^tk_/) });
+    cookie = '';
+    expect((await json('GET', '/api/auth/me', undefined, { authorization: `Bearer ${p.t}` })).status).toBe(200);
+  });
+  it('behind Access: no code without a service token that gets through, then the code carries it', async () => {
+    outside({ id: 'abc.access', secret: 'right' });
+    const none = await json('POST', '/api/pair', { address: 'https://keep.example.com' });
+    expect([none.status, none.body.needsAccess]).toEqual([409, true]);
+    expect((await json('PUT', '/api/access', { id: 'abc.access', secret: '' })).status).toBe(400);
+    await json('PUT', '/api/access', { id: 'abc.access', secret: 'rotated' });
+    expect((await json('POST', '/api/pair', { address: 'https://keep.example.com' })).status).toBe(409);
+    expect((await json('GET', '/api/tokens')).body).toEqual([]); // a refused code leaves no token behind
+    await json('PUT', '/api/access', { id: 'abc.access', secret: 'right' });
+    const r = await json('POST', '/api/pair', { address: 'https://keep.example.com' });
+    expect(read(r.body.code)).toMatchObject({ i: 'abc.access', s: 'right' });
+    expect((await json('GET', '/api/access', undefined, { 'cf-access-jwt-assertion': 'x' })).body).toEqual({ id: 'abc.access', saved: true, behindAccess: true });
+  });
+  it('an address the server cannot reach itself still gets a code, unless you came to it through Access', async () => {
+    vi.stubGlobal('fetch', async () => { throw new Error('no route'); });
+    expect((await json('POST', '/api/pair', { address: 'http://192.168.1.20:47901' }, { 'cf-access-jwt-assertion': 'x', host: 'keep.example.com' })).body.check).toBe('unknown');
+    expect((await json('POST', '/api/pair', { address: 'https://keep.example.com' }, { 'cf-access-jwt-assertion': 'x', host: 'keep.example.com' })).status).toBe(409);
+    expect((await json('POST', '/api/pair', { address: 'javascript:alert(1)' })).status).toBe(400);
   });
 });

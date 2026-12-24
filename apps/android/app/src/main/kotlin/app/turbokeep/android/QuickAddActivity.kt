@@ -2,82 +2,83 @@ package app.turbokeep.android
 
 import android.content.Intent
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.text.InputType
-import android.view.Gravity
-import android.view.ViewGroup
-import android.widget.Button
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
+import app.turbokeep.android.core.Api
+import app.turbokeep.android.ui.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /**
- * A small window to add something without opening the app: the widget's + opens it, and so does "Share > TurboKeep" from another app (the shared text
- * is added). It goes on your Home list like anything typed in the app; file it under tags from there.
+ * A small sheet to add something without opening the app: the widget's + opens it, and so does "Share > TurboKeep" from another app (the shared text is
+ * filled in). It goes on your list like anything typed in the app. It stays open until the server has it, so nothing is lost when that fails.
  */
-class QuickAddActivity : AppCompatActivity() {
-    private lateinit var input: EditText
-    private var subject: String? = null
-
+class QuickAddActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (!ServerPrefs(this).signedIn) {
-            Toast.makeText(this, "Open TurboKeep and sign in first.", Toast.LENGTH_LONG).show()
-            startActivity(Intent(this, MainActivity::class.java))
-            finish(); return
+        val prefs = ServerPrefs(this)
+        if (!prefs.signedIn) {
+            Toast.makeText(this, "Pair TurboKeep or sign in first.", Toast.LENGTH_LONG).show()
+            startActivity(Intent(this, MainActivity::class.java)); finish(); return
         }
+        enableEdgeToEdge()
         val shared = if (intent.action == Intent.ACTION_SEND) intent.getStringExtra(Intent.EXTRA_TEXT) else null
-        subject = if (shared != null) intent.getStringExtra(Intent.EXTRA_SUBJECT) else null
-        val pad = (20 * resources.displayMetrics.density).toInt()
-
-        input = EditText(this).apply {
-            hint = "Add something"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-            minLines = if (shared != null) 4 else 2
-            gravity = Gravity.TOP or Gravity.START
-            if (shared != null) setText(shared)
-        }
-        val title = TextView(this).apply { text = if (shared != null) "Save to TurboKeep" else "Add to TurboKeep"; textSize = 18f }
-        val hint = TextView(this).apply { text = "The first line is the title, the rest is the description."; textSize = 12f }
-        val add = Button(this).apply { text = "Add"; setOnClickListener { submit() } }
-        val cancel = Button(this).apply { text = "Cancel"; setOnClickListener { finish() } }
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END
-            addView(cancel); addView(add)
-        }
-        setContentView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad, pad, pad / 2)
-            addView(title); addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)); addView(hint); addView(row)
-        })
-    }
-
-    private fun submit() {
-        val text = input.text.toString().trim()
-        if (text.isEmpty()) { input.error = "Type something first"; return }
-        val ctx = applicationContext
-        val lines = text.lines()
-        // a shared page title (the subject) becomes the title and the whole text the description; otherwise the first line is the title
-        val body = JSONObject()
-        if (subject?.isNotBlank() == true) { body.put("title", subject!!.take(200)); body.put("text", text) }
-        else { body.put("title", lines.first().take(200)); body.put("text", lines.drop(1).joinToString("\n").trim()) }
-        body.put("onList", true)
-        Toast.makeText(ctx, "Saving…", Toast.LENGTH_SHORT).show()
-        Thread {
-            val res = runCatching { KeepApi.call(ctx, "POST", "/api/notes", body.toString()) }.getOrNull()
-            val msg = when {
-                res == null -> "Could not reach the server. Nothing was saved."
-                res.ok -> "Added"
-                res.code == 401 -> "Signed out: open TurboKeep and sign in again."
-                else -> "The server said ${res.code}. Nothing was saved."
+        // a shared page's title becomes the title and the whole text the description; otherwise the first line is the title
+        val subject = if (shared != null) intent.getStringExtra(Intent.EXTRA_SUBJECT)?.takeIf { it.isNotBlank() } else null
+        val palettes = readPalettes(assets.open("palettes.json").bufferedReader().use { it.readText() })
+        setContent {
+            KeepTheme(prefs.style, prefs.palette, palettes) {
+                var text by remember { mutableStateOf(shared ?: "") }
+                var busy by remember { mutableStateOf(false) }
+                var error by remember { mutableStateOf<String?>(null) }
+                val ask = remember { FocusRequester() }
+                LaunchedEffect(Unit) { ask.requestFocus() }
+                fun add() {
+                    val t = text.trim()
+                    busy = true; error = null
+                    lifecycleScope.launch {
+                        try {
+                            val fields = if (subject != null) JSONObject().put("title", subject.take(150)).put("text", t) else JSONObject().put("title", t.lineSequence().first().take(150)).put("text", t.lineSequence().first().drop(150) + t.substringAfter('\n', "").let { if (it.isEmpty()) "" else it.trim() })
+                            Api(prefs.serverUrl, prefs.token, prefs.cfId, prefs.cfSecret).create(fields.put("onList", true))
+                            Toast.makeText(applicationContext, "Added to your list", Toast.LENGTH_SHORT).show()
+                            TasksWidgetProvider.refreshInBackground(applicationContext); finish()
+                        } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message ?: "Could not add that"; busy = false }
+                    }
+                }
+                Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { finish() }.safeDrawingPadding().padding(10.dp), contentAlignment = Alignment.BottomCenter) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(LocalLook.current.bar)).background(LocalPalette.current.surface).clickable(remember { MutableInteractionSource() }, null) {}.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(if (shared != null) "Save to TurboKeep" else "Add to TurboKeep", style = MaterialTheme.typography.titleLarge)
+                        if (subject != null) Text(subject, style = MaterialTheme.typography.titleMedium, maxLines = 2)
+                        KField(text, { text = it }, "Add something", Modifier.heightIn(max = 260.dp).focusRequester(ask), single = false, keys = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
+                        if (subject == null) Small("The first line is the title, the rest is the description.")
+                        error?.let { Small("Not saved: $it", LocalPalette.current.bad) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            KButton("Cancel", Modifier.weight(1f)) { finish() }
+                            KButton(if (busy) "Saving…" else "Add", Modifier.weight(1f), strong = true, enabled = !busy && text.isNotBlank()) { add() }
+                        }
+                    }
+                }
             }
-            Handler(Looper.getMainLooper()).post { Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show() }
-            if (res?.ok == true) TasksWidgetProvider.refreshInBackground(ctx)
-        }.start()
-        finish()
+        }
     }
 }

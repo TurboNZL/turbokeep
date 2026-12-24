@@ -23,6 +23,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- the QR code of Settings > This app > Pair a phone; the app asks before it connects -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="turbokeep" android:host="pair" />
+            </intent-filter>
         </activity>
 
         <!-- add something without opening the app: from the widget, and as a share target for text -->
@@ -31,7 +38,7 @@
             android:exported="true"
             android:excludeFromRecents="true"
             android:label="TurboKeep"
-            android:theme="@style/Theme.TurboKeep.Dialog"
+            android:theme="@style/Theme.TurboKeep.Sheet"
             android:windowSoftInputMode="stateVisible|adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
