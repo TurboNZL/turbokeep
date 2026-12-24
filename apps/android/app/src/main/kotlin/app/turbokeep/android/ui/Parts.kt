@@ -4,8 +4,15 @@
 package app.turbokeep.android.ui
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,14 +23,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.LinkAnnotation
@@ -45,6 +60,14 @@ import androidx.compose.ui.unit.sp
 import app.turbokeep.android.core.Block
 import app.turbokeep.android.core.Span
 import app.turbokeep.android.core.linkedNotes
+import app.turbokeep.android.ui.liquid.LiquidSlider
+import app.turbokeep.android.ui.liquid.LiquidToggle
+import com.kyant.backdrop.backdrops.rememberCanvasBackdrop
+import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /** A card in the style's shape, fill and outline. */
 @Composable
@@ -142,8 +165,46 @@ fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
 @Composable
 fun Small(text: String, color: Color = LocalPalette.current.muted) = Text(text, style = MaterialTheme.typography.bodySmall, color = color)
 
+/** The loading sign of the style: Expressive's shape-shifting one, else the engine's turning arc. */
+@Composable
+fun Loading(modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    if (LocalLook.current.id == "expressive") { LoadingIndicator(modifier, color = p.accent); return }
+    val turn by rememberInfiniteTransition(label = "loading").animateFloat(0f, 360f, infiniteRepeatable(tween(1000, easing = LinearEasing)), label = "turn")
+    Canvas(modifier.defaultMinSize(28.dp, 28.dp).padding(3.dp)) {
+        val w = size.minDimension / 12
+        rotate(turn) { drawArc(p.accent, 0f, 288f, false, Offset(w, w), Size(size.width - 2 * w, size.height - 2 * w), style = Stroke(w * 1.15f, cap = StrokeCap.Round)) }
+    }
+}
+
+/** what the glass of a control inside a page bends: the plain surface under it */
+@Composable
+private fun plainBackdrop(): com.kyant.backdrop.Backdrop { val c = LocalPalette.current.surface; return rememberCanvasBackdrop(remember(c) { { drawRect(c) } }) }
+
+/** 0 to 1 in steps of 5%. `done` when it is let go. */
+@Composable
+fun Level(value: Float, set: (Float) -> Unit, done: (Float) -> Unit, modifier: Modifier = Modifier) {
+    fun step(v: Float) = (v * 20).roundToInt() / 20f
+    if (!LocalLook.current.glass) { Slider(value, { set(step(it)) }, modifier, onValueChangeFinished = { done(value) }); return }
+    // the glass slider only reports values: it counts as let go once they rest
+    var free by remember { mutableFloatStateOf(value) }
+    var moved by remember { mutableStateOf(false) }
+    LaunchedEffect(value) { if (step(free) != value) free = value }
+    LaunchedEffect(free) { if (moved) { delay(350); moved = false; done(step(free)) } }
+    LiquidSlider({ free }, { if (it != free) { free = it; moved = true; set(step(it)) } }, 0f..1f, 0.001f, plainBackdrop(), modifier.padding(horizontal = 4.dp, vertical = 12.dp))
+}
+
 @Composable
 fun Toggle(label: String, on: Boolean, set: (Boolean) -> Unit) {
+    val now by rememberUpdatedState(on)
+    val change by rememberUpdatedState(set)
+    if (LocalLook.current.glass) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(label, Modifier.weight(1f).clickable(remember { MutableInteractionSource() }, null) { set(!on) }, style = MaterialTheme.typography.bodyMedium)
+            LiquidToggle(remember { { now } }, { if (it != now) change(it) }, plainBackdrop(), Modifier.semantics { contentDescription = label })
+        }
+        return
+    }
     Row(Modifier.fillMaxWidth().clickable { set(!on) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         Switch(on, set)
@@ -185,5 +246,44 @@ fun MarkdownText(blocks: List<Block>, modifier: Modifier = Modifier, size: TextU
             is Block.Code -> Text(b.text, Modifier.fillMaxWidth().clip(RoundedCornerShape(minOf(LocalLook.current.card, 10.dp))).background(p.raised).padding(10.dp), fontFamily = FontFamily.Monospace, fontSize = size * 0.85f)
             Block.Rule -> HorizontalDivider(color = p.line)
         }
+    }
+}
+
+private val OPEN = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
+private val SHUT = CubicBezierEasing(0.3f, 0f, 0.2f, 1f)
+
+/**
+ * The Add button. While you are adding (`open`) the plus turns into a cross. In Expressive it does what TurboMusic's does (themes/expressive/style.css, .bt-add):
+ * the circle blossoms into a nine-lobed cookie, turns a little and keeps turning slowly; closing runs the same motion backwards.
+ */
+@Composable
+fun AddButton(open: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    val l = LocalLook.current
+    val cookie = l.id == "expressive"
+    val source = remember { MutableInteractionSource() }
+    val bloom by animateFloatAsState(if (open) 1f else 0f, if (open) tween(520, easing = OPEN) else tween(460, easing = SHUT), label = "bloom")
+    val turn by animateFloatAsState(if (open) 1f else 0f, if (open) tween(620, easing = OPEN) else tween(560, easing = SHUT), label = "turn")
+    // paused while closed, never reset: a circle looks the same at any angle, so there is nothing to snap back from
+    var spin by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(open && cookie) { if (open && cookie) { var last = withFrameNanos { it }; while (true) withFrameNanos { spin = (spin + (it - last) / 7e9f * 360f) % 360f; last = it } } }
+    val path = remember { Path() }
+    Box(modifier.squeeze(source, 0.9f).size(44.dp).clickable(source, null, role = Role.Button, onClick = onClick).semantics { contentDescription = if (open) "Stop adding" else "New" }, contentAlignment = Alignment.Center) {
+        if (cookie) Canvas(Modifier.fillMaxSize()) {
+            val r = size.minDimension / 2 * (1f + 0.12f * bloom)
+            path.rewind()
+            for (i in 0 until 180) {
+                val a = i * 2 * PI.toFloat() / 180
+                val d = r * (1f - 0.075f * bloom * (1f - cos(9 * a)))
+                val x = center.x + d * cos(a); val y = center.y + d * sin(a)
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            path.close()
+            rotate(100f * turn + spin) { drawPath(path, p.accent) }
+        } else {
+            val shape = RoundedCornerShape(minOf(l.control, 22.dp))
+            Box(Modifier.fillMaxSize().clip(shape).background(l.strong(p)).then(l.strongLine(p)?.let { Modifier.border(1.dp, it, shape) } ?: Modifier))
+        }
+        Icon(Icons.Filled.Add, null, Modifier.graphicsLayer { rotationZ = 135f * bloom }, tint = l.strongInk(p))
     }
 }

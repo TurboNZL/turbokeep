@@ -24,8 +24,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
@@ -35,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import app.turbokeep.android.core.Save
 import app.turbokeep.android.core.linkedNotes
 import app.turbokeep.android.core.markdown
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 /** A text box that keeps its own cursor while the store keeps the text. */
 @Composable
@@ -49,12 +53,13 @@ private fun Typed(value: String, set: (String) -> Unit, hint: String, modifier: 
 @Composable
 fun Editor(store: Store, open: Open, shared: SharedTransitionScope, visibility: AnimatedVisibilityScope) {
     val p = LocalPalette.current
-    val behind = rememberGraphicsLayer()
+    val behind = rememberLayerBackdrop()
+    val menus = remember { Menus() }
     val density = LocalDensity.current
     var top by remember { mutableIntStateOf(0) }
     var picking by remember { mutableStateOf<Boolean?>(null) } // true: send to the tags chosen
     var dating by remember { mutableStateOf(false) }
-    var more by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(Offset.Zero) }
     var sure by remember { mutableStateOf(false) }
     val n = open.note
     val ready = open.saver != null // typing waits until the whole note is here, or a preview would be saved over it
@@ -69,8 +74,8 @@ fun Editor(store: Store, open: Open, shared: SharedTransitionScope, visibility: 
     }
     with(shared) {
         Box(Modifier.fillMaxSize().sharedBounds(rememberSharedContentState(open.id), visibility, boundsTransform = { _, _ -> spring(dampingRatio = 0.85f, stiffness = 380f) }, resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds).background(p.bg)) {
-            Box(Modifier.fillMaxSize().behindGlass(behind).wash()) {
-                if (n == null) LoadingIndicator(Modifier.align(Alignment.Center))
+            Box(Modifier.fillMaxSize().layerBackdrop(behind).wash()) {
+                if (n == null) Loading(Modifier.align(Alignment.Center).size(40.dp))
                 else Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 14.dp).padding(top = with(density) { top.toDp() } + 6.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     open.theirs?.let {
                         Section("Changed on another device") {
@@ -115,16 +120,11 @@ fun Editor(store: Store, open: Open, shared: SharedTransitionScope, visibility: 
                         IconButton(onClick = { store.toggleDone(n) }) { Icon(Icons.Filled.Check, if (n.archived) "Unarchive" else "Archive", tint = if (n.archived || n.id in store.finishing) p.accent else p.fg) }
                         IconButton(onClick = { store.bin(n) }) { Icon(Icons.Filled.Delete, "Move to the bin") }
                     }
-                    Box {
-                        IconButton(onClick = { more = true }) { Icon(Icons.Filled.MoreVert, "More") }
-                        DropdownMenu(more, { more = false }) {
-                            DropdownMenuItem({ Text("Copy link") }, { more = false; store.copyLink(n) })
-                            DropdownMenuItem({ Text("Download") }, { more = false; store.download(n) })
-                        }
-                    }
+                    IconButton(onClick = { menus.open = MenuSpec(more, listOf(MenuItem("Copy link") { store.copyLink(n) }, MenuItem("Download") { store.download(n) })) }, Modifier.onGloballyPositioned { more = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height.toFloat()) }) { Icon(Icons.Filled.MoreVert, "More") }
                 }
             }
             Box(Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(12.dp)) { NoticeBar(store) }
+            MenuHost(menus, behind)
         }
     }
     picking?.let { send -> n?.let { note -> TagPicker(store, note.tags, send, onDismiss = { picking = null }) { picking = null; store.setTags(note, it, send) } } }

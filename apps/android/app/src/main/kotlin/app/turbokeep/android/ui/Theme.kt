@@ -20,7 +20,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import org.json.JSONArray
 
-data class Palette(val id: String, val label: String, val dark: Boolean, val bg: Color, val surface: Color, val raised: Color, val line: Color, val fg: Color, val muted: Color, val accent: Color, val accentInk: Color, val good: Color, val bad: Color, val warn: Color)
+data class Palette(val id: String, val label: String, val dark: Boolean, val bg: Color, val surface: Color, val raised: Color, val line: Color, val fg: Color, val muted: Color, val accent: Color, val accentInk: Color, val good: Color, val bad: Color, val warn: Color, val pair: String = "") {
+    val ex by lazy { Ex(accent, dark) }
+}
 
 /** "#rrggbb", or the bare "rrggbb" the server keeps for a tag's colour */
 fun hex(s: String): Color? = s.removePrefix("#").takeIf { it.length == 6 }?.toLongOrNull(16)?.let { Color(0xFF000000 or it) }
@@ -31,7 +33,7 @@ fun readPalettes(json: String): List<Palette> = JSONArray(json).let { a ->
     List(a.length()) {
         val o = a.getJSONObject(it)
         fun c(k: String) = hex(o.getString(k)) ?: Color.Gray
-        Palette(o.getString("id"), o.getString("label"), o.getBoolean("dark"), c("bg"), c("surface"), c("raised"), c("line"), c("fg"), c("muted"), c("accent"), c("accent-fg"), c("good"), c("bad"), c("warn"))
+        Palette(o.getString("id"), o.getString("label"), o.getBoolean("dark"), c("bg"), c("surface"), c("raised"), c("line"), c("fg"), c("muted"), c("accent"), c("accent-fg"), c("good"), c("bad"), c("warn"), o.optString("pair"))
     }
 }
 
@@ -48,11 +50,12 @@ fun KeepTheme(style: String, palette: String, palettes: List<Palette>, wear: ((P
     LaunchedEffect(p, look) { wear?.invoke(p, look) }
 
     val tint = look.tonal(p)
+    val m3e = look.id == "expressive"
     val scheme = (if (p.dark) darkColorScheme() else lightColorScheme()).copy(
-        primary = p.accent, onPrimary = p.accentInk, primaryContainer = p.accent.copy(alpha = 0.32f), onPrimaryContainer = p.fg,
+        primary = p.accent, onPrimary = p.accentInk, primaryContainer = if (m3e) p.ex.pc else p.accent.copy(alpha = 0.32f), onPrimaryContainer = if (m3e) p.ex.onPc else p.fg,
         secondaryContainer = if (tint == Color.Transparent) p.raised else tint, onSecondaryContainer = p.fg, tertiaryContainer = p.raised, onTertiaryContainer = p.fg,
         background = p.bg, onBackground = p.fg, surface = p.bg, onSurface = p.fg, onSurfaceVariant = p.muted,
-        surfaceContainerLowest = p.bg, surfaceContainerLow = p.surface, surfaceContainer = p.surface, surfaceContainerHigh = p.surface, surfaceContainerHighest = p.raised,
+        surfaceContainerLowest = p.bg, surfaceContainerLow = p.surface, surfaceContainer = look.menuFill(p), surfaceContainerHigh = if (m3e) p.ex.s2 else p.surface, surfaceContainerHighest = if (m3e) p.ex.s3 else p.raised,
         outline = p.muted.copy(alpha = 0.6f), outlineVariant = p.line, error = p.bad,
     )
     val family = remember(look) {

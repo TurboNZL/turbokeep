@@ -12,7 +12,7 @@ const hex = (t) => { const [h, s, l] = t.split(/[\s%]+/).filter(Boolean).map(Num
 const keys = ['bg', 'surface', 'raised', 'line', 'fg', 'muted', 'accent', 'accent-fg', 'good', 'bad', 'warn'];
 const out = [...bundle.palettes].sort((a, b) => (a.order ?? 99) - (b.order ?? 99)).map((spec) => {
   const p = engine.buildPalette(spec), t = engine.tokens(p);
-  return { id: spec.id, label: spec.label, dark: p.dark, ...Object.fromEntries(keys.map((k) => [k, hex(t[k])])) };
+  return { id: spec.id, label: spec.label, dark: p.dark, pair: spec.pair ?? "", ...Object.fromEntries(keys.map((k) => [k, hex(t[k])])) };
 });
 writeFileSync(join(dirname(fileURLToPath(import.meta.url)), '../apps/android/app/src/main/assets/palettes.json'), JSON.stringify(out, null, 1) + '\n');
 console.log(`${out.length} palettes`);
