@@ -76,7 +76,7 @@ fun Chip(label: String, on: Boolean, modifier: Modifier = Modifier, leading: (@C
     val source = remember { MutableInteractionSource() }
     // Expressive squares off what is on
     val r by animateFloatAsState(if (l.id == "expressive" && on) 12f else minOf(l.control, 20.dp).value, spring(dampingRatio = 0.6f, stiffness = 800f), label = "chip")
-    val shape = RoundedCornerShape(r.dp)
+    val shape = RoundedCornerShape(r.coerceAtLeast(0f).dp) // the spring overshoots, and there is nothing squarer than square
     val fill = if (on) l.strong(p) else l.tonal(p)
     val line = if (on) l.strongLine(p) else l.tonalLine(p)
     Row(
