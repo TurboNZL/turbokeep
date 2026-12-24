@@ -96,7 +96,7 @@ fun Modifier.glass(behind: GraphicsLayer, radius: Dp = 28.dp): Modifier {
             drawRect(p.bg)
             translate(-at.x, -at.y) { drawLayer(behind) }
         }
-        val glass = effect(size.width, size.height, radius.toPx(), 1.dp.toPx(), if (p.dark) 0.34f else 0.46f, p.surface)
+        val glass = effect(size.width, size.height, minOf(radius.toPx(), size.minDimension / 2), 1.dp.toPx(), if (p.dark) 0.34f else 0.46f, p.surface)
         own.renderEffect = glass
         drawLayer(own)
         if (glass == null) drawRect(p.surface.copy(alpha = 0.82f))
