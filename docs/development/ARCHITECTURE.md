@@ -12,7 +12,7 @@ apps/server   Hono on Node 22, SQLite through the built-in node:sqlite (no nativ
   src/update.ts   the in-app "Update server" (runs scripts/update.sh --live, then exits so systemd restarts)
   src/formats/turbokeep.ts  the TurboKeep bundle (one turbokeep.json in a zip)
 apps/web      React 18, Vite, Tailwind with the turbothemes preset, zustand, react-router. Pages: Home (tag rail | composer + list | editor, or the Keep wall), Archive, Bin, Settings
-apps/android Kotlin: WebView of the server's page, home-screen widget (RemoteViews), quick add / share, updater
+apps/android Kotlin, Compose: core/ (model, API, saving; no Android, tested against the real server), ui/ (Store = the state, the screens, the six UI styles), widgets (RemoteViews), quick add / share, updater
 ```
 
 ## Decisions and why

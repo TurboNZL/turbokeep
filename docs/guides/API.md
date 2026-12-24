@@ -29,6 +29,8 @@ Errors are `{"error": "..."}` with a status code (400, 401, 403, 404, 409, 413, 
 | `GET /api/export/turbokeep`, `GET /api/export/standardnotes[?plain=1]`, `GET /api/export/vikunja` | the zips |
 | `POST /api/import/turbokeep[?dry=1]`, `POST /api/import/standardnotes[?dry=1]`, `POST /api/import/vikunja[?dry=1]` | multipart form, field `file` (several allowed for Standard Notes). `dry=1` counts without writing |
 | `POST /api/auth/password`, `GET\|POST /api/tokens`, `DELETE /api/tokens/:id` | |
+| `GET /api/access`, `PUT /api/access` `{"id","secret"}` | The Cloudflare Access service token your pairing codes carry. The secret is never sent back; empty strings remove it |
+| `POST /api/pair` `{"address"}` | Makes a pairing code with a new token: `{code, access, check}`. 409 with `needsAccess` when Cloudflare Access would turn the phone away |
 | `GET /api/admin/update`, `POST /api/admin/update` | owner only: whether the server can update itself, and start that |
 
 Dates are ISO 8601 in UTC; colours are six hex digits without `#`.

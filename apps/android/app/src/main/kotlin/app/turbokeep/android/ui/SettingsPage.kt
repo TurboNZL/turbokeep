@@ -42,7 +42,10 @@ private val TABS = listOf("Appearance", "Items", "Import & export", "Account", "
 fun SettingsPage(store: Store, room: PaddingValues) {
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(room), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Settings", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 4.dp))
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { TABS.forEachIndexed { i, t -> Chip(t, store.settingsTab == i) { store.settingsTab = i } } }
+        val along = rememberScrollState()
+        // the chosen tab is in sight, also when a widget opened the app on the last one
+        LaunchedEffect(store.settingsTab, along.maxValue) { if (along.maxValue in 1..<Int.MAX_VALUE) along.animateScrollTo(along.maxValue * store.settingsTab / (TABS.size - 1)) }
+        Row(Modifier.horizontalScroll(along), horizontalArrangement = Arrangement.spacedBy(6.dp)) { TABS.forEachIndexed { i, t -> Chip(t, store.settingsTab == i) { store.settingsTab = i } } }
         when (store.settingsTab) { 0 -> Appearance(store); 1 -> Items(store); 2 -> ImportExport(store); 3 -> Account(store); else -> ThisApp(store) }
     }
 }

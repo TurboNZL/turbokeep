@@ -38,14 +38,14 @@ fun readPalettes(json: String): List<Palette> = JSONArray(json).let { a ->
 val LocalPalette = staticCompositionLocalOf<Palette> { error("no palette") }
 
 @Composable
-fun KeepTheme(store: Store, content: @Composable () -> Unit) {
+fun KeepTheme(style: String, palette: String, palettes: List<Palette>, wear: ((Palette, Look) -> Unit)? = null, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val dark = isSystemInDarkTheme()
-    val p = store.palettes.firstOrNull { it.id == store.palette } ?: store.palettes.first { it.id == if (dark) "purple" else "purple-light" }
-    val look = lookOf(store.style)
+    val p = palettes.firstOrNull { it.id == palette } ?: palettes.first { it.id == if (dark) "purple" else "purple-light" }
+    val look = lookOf(style)
     val view = LocalView.current
     SideEffect { (context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view).apply { isAppearanceLightStatusBars = !p.dark; isAppearanceLightNavigationBars = !p.dark } } }
-    LaunchedEffect(p, look) { store.wear(p, look) }
+    LaunchedEffect(p, look) { wear?.invoke(p, look) }
 
     val tint = look.tonal(p)
     val scheme = (if (p.dark) darkColorScheme() else lightColorScheme()).copy(

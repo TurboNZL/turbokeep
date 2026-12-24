@@ -63,7 +63,7 @@ import app.turbokeep.android.core.readPairCode
 
 @Composable
 fun App(store: Store) {
-    KeepTheme(store) {
+    KeepTheme(store.style, store.palette, store.palettes, store::wear) {
         Box(Modifier.fillMaxSize().background(LocalPalette.current.bg)) {
             if (!store.connected) Connect(store) else Main(store)
             store.pairing?.let { p ->

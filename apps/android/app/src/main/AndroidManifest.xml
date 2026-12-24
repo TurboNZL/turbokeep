@@ -38,7 +38,7 @@
             android:exported="true"
             android:excludeFromRecents="true"
             android:label="TurboKeep"
-            android:theme="@style/Theme.TurboKeep.Dialog"
+            android:theme="@style/Theme.TurboKeep.Sheet"
             android:windowSoftInputMode="stateVisible|adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

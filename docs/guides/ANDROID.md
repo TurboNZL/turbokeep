@@ -1,11 +1,11 @@
 # Android app
 
-TurboKeep for Android is a small app that shows the TurboKeep page full screen, plus a **home-screen widget** and a **share target**. The page is bundled in the app (like TurboMusic's) and talks to **your server** with a token of its own: you sign in the normal way, once, and the app keeps the token. Updating the app brings the newest page; **update the server first (or together with the app)**: the app's page is not on the server's address, so signing in and saving need a server that allows it, and an older server makes them fail with “Cannot reach the server”.
+TurboKeep for Android is a native app (Jetpack Compose) with the same pages as the browser: Home, the Archive, the Bin and Settings along the bottom, search along the top. It adds **home-screen widgets** and a **share target**. It talks to **your server** with a token of its own, which you can revoke.
 
 ## Install
 1. On the phone, open the repository's **Releases** page on GitHub and download the newest `turbokeep-<version>-android.apk`.
 2. Open it; Android asks once to allow *install unknown apps* for the browser or file manager you used.
-3. Open TurboKeep, type your server's address (`https://keep.example.com` through a tunnel, or `http://192.168.1.20:47901` on your home network, which only works at home) and sign in.
+3. Open TurboKeep and pair it with a code (below), or type your server's address (`https://keep.example.com` through a tunnel, or `http://192.168.1.20:47901` on your home network, which only works at home) and sign in.
 
 The app checks for a newer release when it opens and offers it in **Settings > This app > Android app**; Android always asks you to confirm an install. While the repository is private, that card has a field for a GitHub token with read access.
 
@@ -16,18 +16,26 @@ Long-press the home screen, **Widgets**, **TurboKeep**. There are two.
 - The top-right button shows a **gear** while it opens the widget's settings and the **open arrow** when it opens the app. The settings are a small window (tap anywhere outside it to close it): **Show** (tasks, or a tag), **text size** (down to 50%), the **space between items** (down to -10 dp: below 0 the cards lose their own padding, a list cannot overlap its rows, so at the lowest they touch), **button size** (Android 12 and later), **colours** (the theme: *Match the app* wears whatever theme and light/dark the app is showing, *Match the phone* uses the TurboKeep light or dark pair, or pick one of the turboengine palettes, such as TurboKeep, Slate, Nord, Dracula, Gruvbox or Spotify; the **font** of an engine style; an accent that overrides the theme's; how see-through the background is; square, rounded or very round corners; outlines on the items on or off; they apply to both widgets). A widget cannot use the app's web fonts, so the nearest font Android has is used (Roboto for Inter, a condensed face for the condensed styles, monospace for the pixel ones), **show the tags on items** (off by default; due dates always show), the **order**, and **Open TurboKeep** and **Server and Cloudflare Access**. If you turn off *The open button shows these settings first*, the button goes straight into the app; the settings are then one long press on the widget away (**Reconfigure**, Android 12 and later). The same window opens when you add the widget, so you pick tasks or a tag right then.
 - **Refresh** (bottom right) always works, even when the list is empty, shows a spinner while it runs and says what happened ("Updated", or "Could not reach the server"). The widget also refreshes by itself every 30 minutes, whenever you change something in the app, and whenever you leave the app.
 - **Tap an item** and it opens over the **whole widget** (no scrolling, the buttons are hidden): its description, with two buttons floating over the text. For tasks: **Complete** (top right; finishes it) and **Send to tags** (bottom right; an item that already has tags goes straight to them, one without opens the app on it with the tag picker ready). An item with no title of its own (or only the date the app put there) shows just its text. For a tag's notes: **Archive** and **Send to tasks**. **Tap the text** to close it again. Taps inside the widget never bring the app forward (even when it is in Recents); only the open button does. The widget picker previews the widgets small (2 × 2 cells).
-- It uses the same API token as the app's page, which is made the first time you sign in (you will see "Android app" under Settings > Account > API tokens; delete it to sign the widget out), or which comes with a pairing code (below). If the widget says to sign in, open the app once.
+- It uses the same API token as the app, which is made the first time you sign in (you will see "Android app" under Settings > Account > API tokens; delete it to sign the widget out), or which comes with a pairing code (below). If the widget says to sign in, open the app once.
 
 **TurboKeep note** shows **one note**, chosen when you add it (or later with Reconfigure), as lines that scroll when the note is long. **Open** (top right) opens that note in the app; **Refresh** (bottom right) as above.
 
 ## Pair the phone with a code
-Settings > This app > **Pair a phone** (on a computer, signed in) makes a **pairing code**: the server's address (type the one that works from the phone, the tunnel address if it is on mobile data), a token of its own named *Paired device* and, if you use Cloudflare Access, the service token's Client ID and Secret. In the phone's app, on its first screen (or Settings > This app > *Server*) open **Pair a device**, paste the code under **Use a code from another device** and press **Connect**. The code *is* the credentials: send it only to yourself, and delete the *Paired device* token under Account > API tokens if it leaks.
+In a browser, open Settings > This app > **Pair a phone** and press **Make a code**. Point the phone's camera at the QR code (the app asks before it connects), or copy the code and paste it on the app's first screen (later: Settings > This app > Server).
+
+- **Address:** use one that works from where the phone will be: the tunnel address for mobile data, not a home-network one.
+- **Behind Cloudflare Access**, the phone needs a **service token**: your browser gets through with your own sign-in, a phone cannot. Save its Client ID and Client secret in the same card. It is kept on your TurboKeep server and goes into every code you make. The server tries it first and gives no code when Access turns it away.
+- The code *is* the credentials: send it only to yourself. If it leaks, revoke *Paired device* under Account > API tokens, and rotate the service token if the code had one.
 
 ## Share into TurboKeep
 In any app, **Share > TurboKeep** adds the shared text to your list.
 
 ## Behind Cloudflare Access
-The app is set up like TurboMusic's: its first screen (and Settings > This app > **Server**) has the **URL**, an optional **token**, and a **Cloudflare Access service token** section (Client ID and Client Secret of a token with a *Service Auth* policy, [CLOUDFLARE_TUNNEL.md](CLOUDFLARE_TUNNEL.md)), with **Test connection**, **Speed test** and **Save**. The service token goes on every request the app and its widget make. If **Test connection** or the speed test says Access is *refusing the request*, the token is fine but the Access application protecting **this** address (each hostname has its own; another app's policy does not carry over) has no policy with the action **Service Auth** that includes the token: add one, with an *Include* rule *Service Token* naming it.
+Setting it up is in [CLOUDFLARE_TUNNEL.md](CLOUDFLARE_TUNNEL.md). When the phone cannot connect, the app says which step failed:
+- **It has no service token:** the code was made without one. Save the token in the browser's Pair a phone card and make a new code.
+- **The service token is wrong, was replaced, or no Service Auth policy lets it in:** make a new token in Zero Trust, or add a policy with the action **Service Auth** that includes it to the application protecting **this** address (each hostname has its own), then save it and pair again.
+- **This code's sign-in is no longer valid:** the token was revoked: make a new code.
+- **Nothing answered:** the address is wrong, or cannot be reached from where the phone is.
 
 ## Good to know
 - Exports (Settings > Import & export) are saved into the phone's **Downloads** folder.

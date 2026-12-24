@@ -5,5 +5,12 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
     <style name="Theme.TurboKeep.Dialog" parent="Theme.AppCompat.DayNight.Dialog" />
+    <!-- quick add: a sheet over whatever is on screen -->
+    <style name="Theme.TurboKeep.Sheet">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.5</item>
+    </style>
     <style name="Theme.TurboKeep.Trampoline" parent="@android:style/Theme.NoDisplay" />
 </resources>

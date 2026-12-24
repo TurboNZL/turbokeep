@@ -189,7 +189,7 @@ shot("14-this-app")
 # ---- share into it, and the widgets' own window ----
 start("-a", "android.intent.action.SEND", "-t", "text/plain", "--es", "android.intent.extra.TEXT", "'Shared from elsewhere'", "-n", f"{APP}/{CODE}.QuickAddActivity")
 shot("15-share")
-tap("Add", exact=True, wait=4)
+tap("Add", exact=True, wait=5)
 check("shared text is on the list", "Shared from elsewhere" in titles())
 start("-n", f"{APP}/{CODE}.WidgetSettingsActivity")
 shot("16-widget-settings")
