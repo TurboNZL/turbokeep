@@ -30,6 +30,7 @@ import nz.turbo.keep.*
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneOffset
+import kotlin.math.roundToInt
 
 @Composable
 fun Editor(store: Store, open: Open, shared: SharedTransitionScope, visibility: AnimatedVisibilityScope) {
@@ -75,7 +76,7 @@ fun Editor(store: Store, open: Open, shared: SharedTransitionScope, visibility: 
                             }
                             var progress by remember(n.id, n.percentDone) { mutableFloatStateOf(n.percentDone.toFloat()) }
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Slider(progress, { progress = it }, Modifier.weight(1f), steps = 19, onValueChangeFinished = { store.setProgress(n, progress.toDouble()) })
+                                Slider(progress, { progress = (it * 20).roundToInt() / 20f }, Modifier.weight(1f), onValueChangeFinished = { store.setProgress(n, progress.toDouble()) })
                                 Text("${(progress * 100).toInt()}%", Modifier.width(48.dp).padding(start = 8.dp))
                             }
                             Button(onClick = { if (n.tags.isEmpty()) tagging = true else store.setTags(n, n.tags, send = true) }, shapes = ButtonDefaults.shapes()) { Text("Send to tags") }
