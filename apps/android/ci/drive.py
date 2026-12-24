@@ -15,7 +15,20 @@ def api(method, path, body=None):
 def adb(*args):
     return subprocess.run(["adb", *args], check=True, capture_output=True).stdout
 
+def no_crash(where):
+    log = subprocess.run(["adb", "logcat", "-d", "-b", "crash"], capture_output=True, text=True).stdout
+    if APP in log:
+        # the app is minified: its own mapping turns the names back
+        retrace = os.path.join(os.environ.get("ANDROID_HOME", ""), "cmdline-tools/latest/bin/retrace")
+        text = re.sub(r"^.*AndroidRuntime: ?", "", log, flags=re.M)
+        if os.path.exists("out/mapping.txt") and os.path.exists(retrace):
+            text = subprocess.run([retrace, "out/mapping.txt"], input=text, capture_output=True, text=True).stdout or text
+        print(f"CRASH before or at {where}")
+        print("\n".join("CRASH " + l for l in text.splitlines()[:70]))
+        sys.exit(1)
+
 def shot(name):
+    no_crash(name)
     open(f"shots/{name}.png", "wb").write(adb("exec-out", "screencap", "-p"))
 
 def nodes():
@@ -56,6 +69,7 @@ def back():
     time.sleep(2)
 
 def check(what, ok):
+    no_crash(what)
     print(("ok   " if ok else "FAIL ") + what)
     if not ok:
         shot("failed")
@@ -204,5 +218,5 @@ launch(8)
 find("signed out")
 find("http://10.0.2.2:47901")
 shot("17-signed-out")
-crashes = subprocess.run(["adb", "logcat", "-d", "-b", "crash"], capture_output=True, text=True).stdout
-check("nothing crashed", APP not in crashes)
+no_crash("the end")
+print("ok   nothing crashed")
