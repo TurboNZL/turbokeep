@@ -130,6 +130,7 @@ adb("shell", "input", "draganddrop", str(x1), str(y1), str(x2), str(y2 + (60 if 
 time.sleep(4)
 after = titles()
 shot("5-dragged")
+check("holding the grip does not open the menu", not any(n.get("text") == "Pin to the top" for n in nodes()))
 check(f"dragging changes the order on the server: {before} -> {after}", before != after and sorted(before) == sorted(after) and after[0] == "Book flights")
 
 # ---- tags, search, the other pages ----
@@ -169,7 +170,9 @@ find("north")
 shot("11-markdown")
 tap("Back", exact=True)
 
-# ---- every style ----
+# ---- every style, in the dark ----
+adb("shell", "cmd", "uimode", "night", "yes")
+time.sleep(3)
 tap("Settings", exact=True, wait=3)
 shot("12-settings")
 for i, style in enumerate(["Expressive", "Groove", "Jam", "Play", "Wired"]):

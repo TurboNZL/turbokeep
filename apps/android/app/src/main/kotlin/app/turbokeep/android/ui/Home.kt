@@ -7,7 +7,9 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -37,6 +39,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.contentDescription
@@ -220,10 +223,13 @@ private fun ItemRow(store: Store, n: Note, page: Page, open: Boolean, modifier: 
     ) {
         Row(Modifier.padding(start = 7.dp)) {
             if (drag != null) Icon(ImageVector.vectorResource(R.drawable.ic_grip), "Move ${n.name}", tint = p.muted, modifier = Modifier.padding(top = 12.dp).size(26.dp).pointerInput(n.id) {
-                detectDragGestures(
-                    onDragStart = { drag.by = 0f; drag.id = n.id; haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
-                    onDragEnd = { drag.id = null; store.drop(n) }, onDragCancel = { drag.id = null; store.drop(n) },
-                ) { change, by -> change.consume(); drag.by += by.y; drag.settle() }
+                // the grip takes the finger at once: holding it still must not open the item's menu
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    drag.by = 0f; drag.id = n.id; haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    try { drag(down.id) { change -> drag.by += change.positionChange().y; change.consume(); drag.settle() } } finally { drag.id = null; store.drop(n) }
+                }
             })
             if (n.onList && page != Page.BIN) Box(Modifier.padding(top = 3.dp)) { Tick(done, n.name) { haptic.performHapticFeedback(HapticFeedbackType.Confirm); store.toggleDone(n) } } else Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f).padding(top = 14.dp, bottom = 12.dp, start = 2.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -233,12 +239,12 @@ private fun ItemRow(store: Store, n: Note, page: Page, open: Boolean, modifier: 
                 if (!open && own.isNotEmpty() && text.isNotEmpty()) Text(firstLine(text, md), style = MaterialTheme.typography.bodyMedium, color = p.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!open) Meta(store, n, done, 3)
             }
-            Column(Modifier.padding(end = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.padding(end = 4.dp), horizontalAlignment = Alignment.End) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (n.pinned) Icon(Icons.Filled.Star, "Pinned", tint = p.accent, modifier = Modifier.size(16.dp))
                     Icon(Icons.Filled.MoreVert, "More for ${n.name}", tint = p.muted, modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable(onClick = onMenu).padding(8.dp).size(20.dp))
                 }
-                Icon(Icons.Filled.Edit, "Edit ${n.name}", tint = p.muted, modifier = Modifier.clip(RoundedCornerShape(24.dp)).clickable { store.openNote(n.id) }.padding(horizontal = 14.dp, vertical = 9.dp).size(20.dp))
+                Icon(Icons.Filled.Edit, "Edit ${n.name}", tint = p.muted, modifier = Modifier.clip(RoundedCornerShape(24.dp)).clickable { store.openNote(n.id) }.padding(9.dp).size(18.dp))
             }
         }
         if (open) Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
