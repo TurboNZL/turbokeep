@@ -1,9 +1,9 @@
 # Compares how often builds hang when they start, on the emulators there are. Started by hand.
 name: Cold starts
 on:
-  push:
-    branches: ['claude/android-feel']
-    paths: ['apps/android/ci/coldstarts.py', '.github/workflows/coldstarts.yml']
+  workflow_dispatch:
+    inputs:
+      run: { description: 'The emulator run whose APK to test against the released one', required: true }
 permissions:
   contents: read
   actions: read
@@ -27,8 +27,8 @@ jobs:
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile --ignore-scripts && pnpm build && apps/android/ci/server.sh
       - run: |
-          mkdir -p out; gh release download v2026.12.6 -R "$GITHUB_REPOSITORY" -p '*.apk' -O out/released.apk
-          gh run download 51625594471 -R "$GITHUB_REPOSITORY" -n apk -D out; ls out
+          mkdir -p out; gh release download -R "$GITHUB_REPOSITORY" -p '*.apk' -O out/released.apk
+          gh run download ${{ inputs.run }} -R "$GITHUB_REPOSITORY" -n apk -D out; ls out
       - name: Emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules

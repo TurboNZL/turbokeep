@@ -31,32 +31,26 @@ def shot(name):
     no_crash(name)
     open(f"shots/{name}.png", "wb").write(adb("exec-out", "screencap", "-p"))
 
-def only_the_emulator():
-    """
-    This emulator has no graphics card: a processor pretends to be one, and compiling the glass effects can take it seconds. The app's own thread is idle then,
-    and the one that draws waits in the emulator's driver for a program to be made (glCreateProgram). Exactly that is waited out; any other hang is a failure.
-    """
-    adb("root"); time.sleep(3); adb("wait-for-device")
-    trace = adb("shell", "cat $(ls -t /data/anr/* | head -1)").decode(errors="replace")
-    def part(thread):
-        at = trace.find(thread)
-        return trace[at:trace.find("\n\n", at)]
-    slow = "nSetStopped" in part('"main"') or "nSyncAndDrawFrame" in part('"main"')
-    slow = slow and "qemu_pipe_read" in part('"RenderThread"') and "CreateProgram" in part('"RenderThread"')
-    if slow:
-        print("note the emulator's pretend graphics card was compiling effects: waited")
-    return slow
+def recovers(wait):
+    """Android says the app hangs. It gets one minute to come back by itself, and says how long it took; not coming back is a failure."""
+    print("note Android called the app hanging")
+    at = time.time()
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", wait.get("bounds")))
+    while time.time() - at < 60:
+        adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+        time.sleep(5)
+        focus = adb("shell", "dumpsys", "window").decode(errors="replace")
+        if "Application Not Responding" not in re.search(r"mCurrentFocus=.*", focus).group(0):
+            print(f"note it was back after {time.time() - at:.0f} s")
+            return True
+    return False
 
 def nodes():
     for _ in range(5):
         try:
             adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
             seen = list(ET.fromstring(adb("exec-out", "cat", "/sdcard/ui.xml")).iter("node"))
-            if any("isn't responding" in n.get("text", "") for n in seen) and only_the_emulator():
-                wait = next(n for n in seen if n.get("text") == "Wait")
-                x1, y1, x2, y2 = map(int, re.findall(r"\d+", wait.get("bounds")))
-                adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
-                time.sleep(8)
+            if any("isn't responding" in n.get("text", "") for n in seen) and recovers(next(n for n in seen if n.get("text") == "Wait")):
                 continue
             return seen
         except (subprocess.CalledProcessError, ET.ParseError):

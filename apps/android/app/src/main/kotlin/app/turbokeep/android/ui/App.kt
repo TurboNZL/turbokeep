@@ -119,6 +119,7 @@ private fun Shell(store: Store, shared: SharedTransitionScope, visibility: Anima
     var top by remember { mutableIntStateOf(0) }
     var bottom by remember { mutableIntStateOf(0) }
     val typing = WindowInsets.isImeVisible
+    if (look.glass) LaunchedEffect(Unit) { GlassStage.open() }
     CompositionLocalProvider(LocalMenus provides menus) { Box(Modifier.fillMaxSize()) {
         // clearing the focus would only give it to the first field on the screen: it goes here instead
         Box(Modifier.size(0.dp).focusRequester(nowhere).focusable())
@@ -152,6 +153,16 @@ private fun TabBar(store: Store, behind: LayerBackdrop) {
     val p = LocalPalette.current
     val l = LocalLook.current
     val pages = store.pages
+    if (l.glass && GlassStage.panes < 3) {
+        // the same bar without its lens, for the first moments
+        Row(Modifier.fillMaxWidth().glass(behind, 100.dp, pane = 3).height(64.dp).padding(4.dp)) {
+            for (page in pages) Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(100.dp)).background(if (page == store.page) p.fg.copy(alpha = 0.1f) else Color.Transparent), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
+                val ink = if (page == store.page) p.accent else p.fg
+                Icon(iconOf(page), null, Modifier.size(23.dp), tint = ink); Text(page.label, style = MaterialTheme.typography.labelSmall, color = ink)
+            }
+        }
+        return
+    }
     if (l.glass) {
         key(pages) {
             val at = remember { { pages.indexOf(store.page) } }
@@ -247,7 +258,7 @@ private fun Composer(store: Store, behind: LayerBackdrop, modifier: Modifier, jo
     val tag = store.filter.tag
     val l = LocalLook.current
     val shape = if (joined) RoundedCornerShape(28.dp, 28.dp, 8.dp, 8.dp) else null
-    Column(modifier.fillMaxWidth().bar(behind, shape).padding(horizontal = 6.dp, vertical = 4.dp)) {
+    Column(modifier.fillMaxWidth().bar(behind, shape, pane = 2).padding(horizontal = 6.dp, vertical = 4.dp)) {
         TextField(
             store.draft,
             // the box wraps long text, so a phone keyboard's Enter arrives as a new line: one typed by itself adds, ones in pasted text stay
