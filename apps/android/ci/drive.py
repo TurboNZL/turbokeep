@@ -62,6 +62,9 @@ def find(label, exact=False, tries=10):
     print([(n.get("text"), n.get("content-desc")) for n in nodes() if n.get("text") or n.get("content-desc")])
     sys.exit(f"nothing on screen says {label!r}")
 
+def on_screen(label):
+    return any(label in (n.get("text"), n.get("content-desc")) for n in nodes())
+
 def tap(label, exact=False, wait=2.0):
     x, y = find(label, exact)
     adb("shell", "input", "tap", str(x), str(y))
@@ -133,6 +136,17 @@ find("Ring the dentist", exact=True)
 time.sleep(4)
 shot("3-home")
 
+# ---- starting cold: how long, and does it ever hang? ----
+times = []
+for _ in range(5):
+    adb("shell", "am", "force-stop", APP)
+    time.sleep(1)
+    out = adb("shell", "am", "start", "-W", "-n", f"{APP}/{CODE}.MainActivity").decode()
+    times.append(int(re.search(r"TotalTime: (\d+)", out).group(1)))
+    time.sleep(6)
+    check("a cold start shows the list and does not hang", on_screen("Ring the dentist"))
+print(f"ok   cold starts on this emulator (no graphics card): {times} ms")
+
 # ---- the list ----
 tap("Add something")
 type_("Buy milk")
@@ -154,9 +168,6 @@ def double_tap(label):
     x, y = find(label, exact=True)
     adb("shell", f"input tap {x} {y} & sleep 0.13; input tap {x} {y}; wait")
     time.sleep(2.5)
-
-def on_screen(label):
-    return any(label in (n.get("text"), n.get("content-desc")) for n in nodes())
 
 tap("Ring the dentist", exact=True)
 check("one tap opens nothing", not on_screen("Back"))

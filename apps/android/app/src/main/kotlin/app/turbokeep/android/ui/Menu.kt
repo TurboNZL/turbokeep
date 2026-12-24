@@ -88,7 +88,7 @@ fun MenuHost(menus: Menus, behind: LayerBackdrop) {
         }
         val shape = RoundedCornerShape(look.menu)
         val face = when {
-            look.glass -> Modifier.glass(behind, look.menu, motion)
+            look.glass -> Modifier.glass(behind, look.menu, thick = true, scale = motion)
             else -> Modifier.graphicsLayer(motion).shadow(12.dp, shape).background(look.menuFill(p), shape).then(look.menuLine(p)?.let { Modifier.border(1.dp, it, shape) } ?: Modifier).clip(shape)
         }
         Column(Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }.width(236.dp).onSizeChanged { size = it }.then(face).pointerInput(Unit) { awaitEachGesture { awaitFirstDown() } }.verticalScroll(rememberScrollState()).padding(if (look.glass) 7.dp else if (look.id == "expressive") 8.dp else 4.dp), verticalArrangement = Arrangement.spacedBy(if (look.id == "expressive") 2.dp else 0.dp)) {

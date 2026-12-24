@@ -130,6 +130,9 @@ private fun Shell(store: Store, shared: SharedTransitionScope, visibility: Anima
                 (slideInHorizontally(spring(dampingRatio = 0.9f, stiffness = 500f)) { if (right) it / 5 else -it / 5 } + fadeIn()) togetherWith fadeOut(spring(stiffness = 1500f))
             }) { page -> if (page == Page.SETTINGS) SettingsPage(store, room) else ListPage(store, page, room, shared, visibility) }
         }
+        // what scrolls under the clock fades out
+        val bg = LocalPalette.current.bg
+        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars.add(WindowInsets(top = 14.dp))).background(Brush.verticalGradient(0f to bg.copy(alpha = 0.92f), 0.6f to bg.copy(alpha = 0.75f), 1f to bg.copy(alpha = 0f))))
         TopBar(store, behind, nowhere, adding, { if (adding && typing) rest() else store.compose() }, Modifier.align(Alignment.TopCenter).onSizeChanged { top = it.height })
         Column(Modifier.align(Alignment.BottomCenter).onSizeChanged { bottom = it.height }.imePadding().then(if (typing || attached) Modifier else Modifier.navigationBarsPadding()).then(if (attached) Modifier else Modifier.padding(start = if (look.grouped) 8.dp else 12.dp, end = if (look.grouped) 8.dp else 12.dp, bottom = 8.dp)), verticalArrangement = Arrangement.spacedBy(if (look.grouped) 2.dp else 8.dp)) {
             val inset = if (attached) Modifier.padding(horizontal = 8.dp) else Modifier

@@ -32,12 +32,13 @@ fun glassFill(p: Palette): Color = p.surface.copy(alpha = if (isRenderEffectSupp
 
 /** A pane of glass over what [behind] recorded. `scale` moves the pane itself (a menu growing); the picture behind it stays where it is. */
 @Composable
-fun Modifier.glass(behind: LayerBackdrop, radius: Dp = 28.dp, scale: (GraphicsLayerScope.() -> Unit)? = null): Modifier {
-    val fill = glassFill(LocalPalette.current)
+fun Modifier.glass(behind: LayerBackdrop, radius: Dp = 28.dp, thick: Boolean = false, scale: (GraphicsLayerScope.() -> Unit)? = null): Modifier {
+    // a menu lies over whole lines of text: its glass is thicker, so that they do not read through
+    val fill = glassFill(LocalPalette.current).let { if (thick && it.alpha < 0.6f) it.copy(alpha = 0.60f) else it }
     val shape = RoundedCornerShape(radius)
     return drawBackdrop(
         behind, shape = { shape }, layerBlock = scale, onDrawSurface = { drawRect(fill) },
-        effects = { vibrancy(); blur(8.dp.toPx()); lens(minOf(24.dp.toPx(), size.minDimension / 2), minOf(32.dp.toPx(), size.minDimension / 2)) },
+        effects = { vibrancy(); blur((if (thick) 18.dp else 8.dp).toPx()); lens(minOf(24.dp.toPx(), size.minDimension / 2), minOf(32.dp.toPx(), size.minDimension / 2)) },
     ).clip(shape)
 }
 
