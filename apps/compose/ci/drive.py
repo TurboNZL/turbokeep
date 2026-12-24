@@ -44,7 +44,10 @@ def tap(label, exact=False, wait=2.0):
     time.sleep(wait)
 
 def type_(text):
-    adb("shell", "input", "text", text.replace(" ", "%s"))
+    # in pieces: a long string typed in one go arrives cut short on the emulator
+    for i in range(0, len(text), 16):
+        adb("shell", "input", "text", text[i:i + 16].replace(" ", "%s"))
+        time.sleep(0.6)
     time.sleep(1.5)
 
 def back():
