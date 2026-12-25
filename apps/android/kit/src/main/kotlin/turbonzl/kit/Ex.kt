@@ -1,5 +1,5 @@
 // The tonal families the engine works out for its Expressive style (themes/expressive/style.css: oklch from the accent), so every palette gets them.
-package app.turbokeep.android.ui
+package turbonzl.kit
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.colorspace.ColorSpaces

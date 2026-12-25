@@ -1,6 +1,6 @@
 // The menus: one for holding an item, the dots, the order of a list and the editor. Drawn in the window itself (not as a popup of its own), so that in
 // Liquid Glass they are real glass over the page. Each style opens them its own way, after the engine's .bt-menu rules.
-package app.turbokeep.android.ui
+package turbonzl.kit
 
 import android.graphics.BlurMaskFilter
 import androidx.activity.compose.BackHandler

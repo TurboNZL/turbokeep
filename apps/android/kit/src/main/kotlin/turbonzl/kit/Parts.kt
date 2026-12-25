@@ -1,8 +1,9 @@
 @file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 
-// The controls every screen uses, wearing whichever of the six styles is chosen.
-package app.turbokeep.android.ui
+// The controls every screen uses, wearing whichever of the six styles is chosen. They know nothing of the app: words, values and what a tap does come in.
+package turbonzl.kit
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.CubicBezierEasing
@@ -61,12 +62,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.turbokeep.android.R
-import app.turbokeep.android.core.Block
-import app.turbokeep.android.core.Span
-import app.turbokeep.android.core.linkedNotes
-import app.turbokeep.android.ui.liquid.LiquidSlider
-import app.turbokeep.android.ui.liquid.LiquidToggle
+
+import turbonzl.kit.liquid.LiquidSlider
+import turbonzl.kit.liquid.LiquidToggle
 import com.kyant.backdrop.backdrops.rememberCanvasBackdrop
 import kotlinx.coroutines.delay
 import kotlin.math.PI
@@ -121,12 +119,6 @@ fun Chip(label: String, on: Boolean, modifier: Modifier = Modifier, leading: (@C
     }
 }
 
-/** The checkbox: fills and pops when ticked. */
-@Composable
-fun Tick(done: Boolean, name: String, onClick: () -> Unit) {
-    Box(Modifier.size(46.dp).clip(RoundedCornerShape(100.dp)).clickable(onClick = onClick).semantics { contentDescription = (if (done) "Unarchive: " else "Archive: ") + name }, contentAlignment = Alignment.Center) { Mark(done) }
-}
-
 @Composable
 fun KField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, single: Boolean = true, hide: VisualTransformation = VisualTransformation.None, keys: KeyboardOptions = KeyboardOptions.Default, actions: KeyboardActions = KeyboardActions.Default, style: TextStyle = LocalTextStyle.current, enabled: Boolean = true) {
     val p = LocalPalette.current
@@ -146,20 +138,6 @@ fun KField(value: String, onChange: (String) -> Unit, label: String, modifier: M
 /** a text box with nothing round it */
 @Composable
 fun bareField() = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, disabledContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent)
-
-private val CUSTOM = Regex("^:([0-9a-f]{12}):$")
-
-/** A tag's emoji: a character, or a picture imported in the browser. */
-@Composable
-fun Emoji(store: Store, value: String, size: TextUnit = 16.sp, box: Dp = 20.dp) {
-    val id = CUSTOM.find(value)?.groupValues?.get(1)
-    if (id == null) Text(value, fontSize = size, maxLines = 1)
-    else {
-        LaunchedEffect(id) { store.loadEmoji(id) }
-        val image = store.emoji[id]
-        if (image != null) Image(image, null, Modifier.size(box)) else Spacer(Modifier.size(box))
-    }
-}
 
 /** One settings topic. */
 @Composable
@@ -188,10 +166,10 @@ fun Loading(modifier: Modifier = Modifier) {
 @Composable
 private fun plainBackdrop(): com.kyant.backdrop.Backdrop { val c = LocalPalette.current.surface; return rememberCanvasBackdrop(remember(c) { { drawRect(c) } }) }
 
-/** 0 to 1 in steps of 5%. `done` when it is let go. */
+/** 0 to 1 in `steps`. `done` when it is let go. */
 @Composable
-fun Level(value: Float, set: (Float) -> Unit, done: (Float) -> Unit, modifier: Modifier = Modifier) {
-    fun step(v: Float) = (v * 20).roundToInt() / 20f
+fun Level(value: Float, set: (Float) -> Unit, done: (Float) -> Unit, modifier: Modifier = Modifier, steps: Int = 20) {
+    fun step(v: Float) = (v * steps).roundToInt() / steps.toFloat()
     if (!LocalLook.current.glass) { Slider(value, { set(step(it)) }, modifier, onValueChangeFinished = { done(value) }); return }
     // the glass slider only reports values: it counts as let go once they rest
     var free by remember { mutableFloatStateOf(value) }
@@ -222,51 +200,19 @@ fun Toggle(label: String, on: Boolean, set: (Boolean) -> Unit) {
 
 /** A question before something that cannot be undone. */
 @Composable
-fun Confirm(text: String, yes: String, onDismiss: () -> Unit, onYes: () -> Unit) {
-    Ask(onDismiss, icon = R.drawable.ic_l_trash_2, bad = true, confirm = { KButton(yes, bad = true) { onDismiss(); onYes() } }) { Text(text, style = MaterialTheme.typography.bodyLarge) }
-}
-
-/** Markdown as a note shows it. A link to another note of this server opens it here. */
-@Composable
-fun MarkdownText(blocks: List<Block>, modifier: Modifier = Modifier, size: TextUnit = 15.sp, openNote: (String) -> Unit) {
-    val p = LocalPalette.current
-    @Composable
-    fun line(spans: List<Span>, m: Modifier = Modifier, scale: Float = 1f, weight: FontWeight? = null, color: Color = p.fg) {
-        val text = buildAnnotatedString {
-            for (s in spans) {
-                val look = SpanStyle(fontWeight = if (s.bold) FontWeight.Bold else null, fontStyle = if (s.italic) FontStyle.Italic else null, fontFamily = if (s.code) FontFamily.Monospace else null, background = if (s.code) p.raised else Color.Unspecified)
-                val link = s.link
-                if (link == null) withStyle(look) { append(s.text) }
-                else {
-                    val styles = TextLinkStyles(SpanStyle(color = p.accent, textDecoration = TextDecoration.Underline))
-                    val note = linkedNotes(link).firstOrNull()
-                    withLink(if (note != null) LinkAnnotation.Clickable(note, styles) { openNote(note) } else LinkAnnotation.Url(link, styles)) { withStyle(look) { append(s.text) } }
-                }
-            }
-        }
-        Text(text, m, color = color, fontSize = size * scale, lineHeight = size * scale * 1.45f, fontWeight = weight)
-    }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        for (b in blocks) when (b) {
-            is Block.Heading -> line(b.spans, scale = when (b.level) { 1 -> 1.5f; 2 -> 1.3f; 3 -> 1.15f; else -> 1.05f }, weight = FontWeight.Bold)
-            is Block.Paragraph -> line(b.spans)
-            is Block.Item -> Row(Modifier.padding(start = (b.depth * 16).dp)) { Text(b.mark, Modifier.width(22.dp), color = p.accent, fontSize = size, lineHeight = size * 1.45f); line(b.spans) }
-            is Block.Quote -> Row(Modifier.height(IntrinsicSize.Min)) { Box(Modifier.width(3.dp).fillMaxHeight().background(p.accent)); line(b.spans, Modifier.padding(start = 10.dp), color = p.muted) }
-            is Block.Code -> Text(b.text, Modifier.fillMaxWidth().clip(RoundedCornerShape(minOf(LocalLook.current.card, 10.dp))).background(p.raised).padding(10.dp), fontFamily = FontFamily.Monospace, fontSize = size * 0.85f)
-            Block.Rule -> HorizontalDivider(color = p.line)
-        }
-    }
+fun Confirm(text: String, yes: String, onDismiss: () -> Unit, @DrawableRes icon: Int = R.drawable.kit_trash_2, onYes: () -> Unit) {
+    Ask(onDismiss, icon = icon, bad = true, confirm = { KButton(yes, bad = true) { onDismiss(); onYes() } }) { Text(text, style = MaterialTheme.typography.bodyLarge) }
 }
 
 private val OPEN = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
 private val SHUT = CubicBezierEasing(0.3f, 0f, 0.2f, 1f)
 
 /**
- * The Add button. While you are adding (`open`) the plus turns into a cross. In Expressive it does what TurboMusic's does (themes/expressive/style.css, .bt-add):
+ * The Add button. While you are adding (`open`) the plus turns into a cross. `name`: what a screen reader calls it as it is now. In Expressive it does what TurboMusic's does (themes/expressive/style.css, .bt-add):
  * the circle blossoms into a nine-lobed cookie, turns a little and keeps turning slowly; closing runs the same motion backwards.
  */
 @Composable
-fun AddButton(open: Boolean, modifier: Modifier = Modifier, size: Dp = 44.dp, onClick: () -> Unit) {
+fun AddButton(open: Boolean, name: String, modifier: Modifier = Modifier, size: Dp = 44.dp, onClick: () -> Unit) {
     val p = LocalPalette.current
     val l = LocalLook.current
     val cookie = l.id == "expressive"
@@ -277,7 +223,7 @@ fun AddButton(open: Boolean, modifier: Modifier = Modifier, size: Dp = 44.dp, on
     var spin by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(open && cookie) { if (open && cookie) { var last = withFrameNanos { it }; while (true) withFrameNanos { spin = (spin + (it - last) / 7e9f * 360f) % 360f; last = it } } }
     val path = remember { Path() }
-    Box(modifier.squeeze(source, 0.9f).size(size).clickable(source, null, role = Role.Button, onClick = onClick).semantics { contentDescription = if (open) "Stop adding" else "New" }, contentAlignment = Alignment.Center) {
+    Box(modifier.squeeze(source, 0.9f).size(size).clickable(source, null, role = Role.Button, onClick = onClick).semantics { contentDescription = name }, contentAlignment = Alignment.Center) {
         if (cookie) Canvas(Modifier.fillMaxSize()) {
             val r = this.size.minDimension / 2 * (1f + 0.12f * bloom)
             path.rewind()

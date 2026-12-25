@@ -24,7 +24,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import app.turbokeep.android.core.Api
-import app.turbokeep.android.ui.*
+import turbonzl.kit.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -47,7 +47,7 @@ class QuickAddActivity : ComponentActivity() {
         val subject = if (shared != null) intent.getStringExtra(Intent.EXTRA_SUBJECT)?.takeIf { it.isNotBlank() } else null
         val palettes = readPalettes(assets.open("palettes.json").bufferedReader().use { it.readText() })
         setContent {
-            KeepTheme(prefs.style, prefs.palette, prefs.follow, palettes) {
+            KitTheme(prefs.style, prefs.palette, prefs.follow, palettes) {
                 var text by remember { mutableStateOf(shared ?: "") }
                 var busy by remember { mutableStateOf(false) }
                 var error by remember { mutableStateOf<String?>(null) }

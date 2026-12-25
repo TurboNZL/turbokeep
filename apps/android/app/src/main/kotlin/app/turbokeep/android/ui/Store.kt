@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.turbokeep.android.ServerPrefs
+import turbonzl.kit.*
 import app.turbokeep.android.TasksWidgetProvider
 import app.turbokeep.android.WidgetRefresh
 import app.turbokeep.android.WidgetTheme
@@ -137,9 +138,11 @@ class Store(private val app: Application) : AndroidViewModel(app) {
     fun chooseStyle(id: String) { style = id; prefs.style = id }
     fun choosePalette(id: String) { palette = id; prefs.palette = id }
     fun chooseFollow(on: Boolean) { follow = on; prefs.follow = on; prefs.palette = palette }
+    /** the nearest style the widgets know (WidgetThemes) */
+    private val WIDGET_STYLE = mapOf("groove" to "zune", "jam" to "spotify")
     /** widgets set to "Match the app" wear what the app wears */
     fun wear(p: Palette, look: Look) {
-        val json = JSONObject().put("ui", look.widgets).put("bg", p.bg.hex()).put("surface", p.surface.hex()).put("line", p.line.hex()).put("fg", p.fg.hex()).put("muted", p.muted.hex()).put("accent", p.accent.hex()).put("bad", p.bad.hex()).toString()
+        val json = JSONObject().put("ui", WIDGET_STYLE[look.id] ?: look.id).put("bg", p.bg.hex()).put("surface", p.surface.hex()).put("line", p.line.hex()).put("fg", p.fg.hex()).put("muted", p.muted.hex()).put("accent", p.accent.hex()).put("bad", p.bad.hex()).toString()
         if (prefs.style.isEmpty()) { prefs.style = style; prefs.palette = palette; prefs.follow = follow }
         if (json != prefs.appLook) { prefs.appLook = json; WidgetRefresh.redrawAll(app) }
     }
