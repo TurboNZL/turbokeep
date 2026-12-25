@@ -16,7 +16,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -116,10 +115,11 @@ fun MenuHost(menus: Menus, behind: LayerBackdrop) {
         val y = (if (down) now.from.bottom + gap else now.from.top - gap - size.height).coerceIn(top, maxOf(top, end - size.height))
         val panel = Rect(x, y, x + wide, y + size.height)
         val ends: () -> Unit = { shown = null }
+        val held = remember(now) { Held() }
         val rows: @Composable (Modifier, (Int) -> Float) -> Unit = { m, arrived ->
             Column(Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }.width(236.dp).heightIn(max = with(density) { most.toDp() }).onSizeChanged { size = it }.then(m).pointerInput(Unit) { awaitEachGesture { awaitFirstDown() } }.verticalScroll(rememberScrollState()).padding(if (look.glass) 7.dp else if (look.expressive) 8.dp else 4.dp), verticalArrangement = Arrangement.spacedBy(if (look.expressive) 2.dp else 0.dp)) {
                 if (now.title.isNotEmpty()) Text(now.title, Modifier.graphicsLayer { alpha = arrived(0) }.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium, color = LocalPalette.current.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                now.items.forEachIndexed { i, item -> MenuRow(menus, item, i, now.items.size, now) { arrived(i) } }
+                now.items.forEachIndexed { i, item -> MenuRow(menus, item, now, Joined(held, i, now.items.size) { now.items[it].on }) { arrived(i) } }
             }
         }
         if (look.glass) GlassMenu(menus, now, spec != null, panel.takeIf { size != IntSize.Zero }, Rect(0f, 0f, w, constraints.maxHeight.toFloat()), behind, ends, rows) else PlainMenu(now, spec != null, panel, ends, rows)
@@ -142,9 +142,10 @@ private fun GlassMenu(menus: Menus, now: MenuSpec, open: Boolean, panel: Rect?, 
     LaunchedEffect(panel) { if (goo != null && panel != null && goo.panel != panel) { goo.panel = panel; goo.settle() } }
     if (goo != null) {
         val room = remember(goo, panel, screen) { goo.room.intersect(screen) }
-        // as thin as the dock's: that the text stays readable is the lens's work, which calms what is too bright (or, in a light theme, too dark) behind it
-        val fill = p.surface.copy(alpha = if (Build.VERSION.SDK_INT >= 33) 0.44f else if (isRenderEffectSupported()) 0.62f else 0.96f)
-        val rim = (if (p.dark) listOf(Color.White.copy(alpha = 0.56f), Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.42f)) else listOf(Color.White, Color.Black.copy(alpha = 0.08f), Color.Black.copy(alpha = 0.12f))).let { Brush.linearGradient(it, (panel ?: now.from).topLeft - room.topLeft, (panel ?: now.from).bottomRight - room.topLeft) }
+        // the fill, blur, bend and edge of the dialog in Backdrop's catalog; that the text stays readable is the lens's work, which calms what is too bright behind it
+        val lens = Build.VERSION.SDK_INT >= 33
+        val fill = p.surface.copy(alpha = if (lens) thin(p) else if (isRenderEffectSupported()) 0.62f else 0.96f)
+        val rim = Brush.verticalGradient(if (p.dark) listOf(Color.White.copy(alpha = 0.38f), Color.White.copy(alpha = 0.38f)) else listOf(Color.White, Color.Black.copy(alpha = 0.08f), Color.Black.copy(alpha = 0.12f)), 0f, room.height)
         val shade = remember { Paint() }
         val size = with(density) { DpSize(room.width.toDp(), room.height.toDp()) }
         Box(Modifier.offset { IntOffset(room.left.roundToInt(), room.top.roundToInt()) }.requiredSize(size)
@@ -163,7 +164,7 @@ private fun GlassMenu(menus: Menus, now: MenuSpec, open: Boolean, panel: Rect?, 
                 drawPath(outline, rim, style = Stroke(1.dp.toPx()))
             }
             .drawBackdrop(behind, shape = { RectangleShape }, highlight = null, shadow = null, onDrawSurface = { drawRect(fill) },
-                effects = { goo.frame; vibrancy(); blur(10.dp.toPx()); with(goo) { bend(room.topLeft, 24.dp.toPx(), 32.dp.toPx(), p.dark) } }))
+                effects = { goo.frame; vibrancy(); blur((if (p.dark) 8.dp else 16.dp).toPx()); with(goo) { bend(room.topLeft, 24.dp.toPx(), 48.dp.toPx(), p.dark) } }))
         now.face?.let { face -> Box(Modifier.offset { IntOffset(now.from.left.roundToInt(), now.from.top.roundToInt()) }.requiredSize(with(density) { DpSize(now.from.width.toDp(), now.from.height.toDp()) }).graphicsLayer { alpha = goo.face(); val by = goo.along(); translationX = by.x; translationY = by.y }, contentAlignment = Alignment.Center) { face() } }
     }
     rows(Modifier.drawWithContent {
@@ -193,7 +194,7 @@ private fun PlainMenu(now: MenuSpec, open: Boolean, panel: Rect, ends: () -> Uni
 }
 
 @Composable
-private fun MenuRow(menus: Menus, item: MenuItem, i: Int, count: Int, spec: MenuSpec, arrived: () -> Float) {
+private fun MenuRow(menus: Menus, item: MenuItem, spec: MenuSpec, place: Joined, arrived: () -> Float) {
     val p = LocalPalette.current
     val look = LocalLook.current
     val expressive = look.expressive
@@ -201,13 +202,12 @@ private fun MenuRow(menus: Menus, item: MenuItem, i: Int, count: Int, spec: Menu
     if (item.group) HorizontalDivider(Modifier.graphicsLayer { alpha = arrived() }.padding(horizontal = 12.dp, vertical = 4.dp), thickness = if (expressive) 2.dp else 1.dp, color = p.fg.copy(alpha = 0.14f))
     // Expressive: the rows pop in one after another, and are round only where the menu is
     val pop = remember(spec) { Animatable(if (expressive) 0f else 1f) }
-    LaunchedEffect(spec) { if (expressive) { delay(20L * (i + 1)); pop.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 380f)) } }
-    val held by source.collectIsPressedAsState()
-    val top by animateDpAsState(if (held || item.on) 22.dp else if (i == 0) 16.dp else 6.dp, spring(dampingRatio = 0.6f, stiffness = 800f), label = "top")
-    val end by animateDpAsState(if (held || item.on) 22.dp else if (i == count - 1) 16.dp else 6.dp, spring(dampingRatio = 0.6f, stiffness = 800f), label = "end")
+    LaunchedEffect(spec) { if (expressive) { delay(20L * (place.i + 1)); pop.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 380f)) } }
+    val top by animateDpAsState(place.corner(place.i - 1, 22.dp, 16.dp), spring(dampingRatio = 0.6f, stiffness = 800f), label = "top")
+    val end by animateDpAsState(place.corner(place.i + 1, 22.dp, 16.dp), spring(dampingRatio = 0.6f, stiffness = 800f), label = "end")
     val shape = when { expressive -> RoundedCornerShape(top.coerceAtLeast(0.dp), top.coerceAtLeast(0.dp), end.coerceAtLeast(0.dp), end.coerceAtLeast(0.dp)); else -> RoundedCornerShape((look.menu - 7.dp).coerceAtLeast(0.dp)) }
     val fill = when { item.on && expressive -> p.ex.pc; item.on -> p.accent.copy(alpha = 0.22f); expressive -> p.ex.s2; else -> Color.Transparent }
-    Row(Modifier.fillMaxWidth().graphicsLayer { val g = pop.value; val a = arrived(); alpha = g.coerceIn(0f, 1f) * a; translationY = (1f - a) * 6.dp.toPx(); scaleX = 0.72f + 0.28f * g; scaleY = 0.72f + 0.28f * g }.squeeze(source, 0.97f).clip(shape).background(fill).clickable(source, LocalIndication.current, role = Role.Button) { menus.open = null; item.run() }.heightIn(min = 44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().graphicsLayer { val g = pop.value; val a = arrived(); alpha = g.coerceIn(0f, 1f) * a; translationY = (1f - a) * 6.dp.toPx(); scaleX = 0.72f + 0.28f * g; scaleY = 0.72f + 0.28f * g }.held(place.held, place.i).squeeze(source, 0.97f).clip(shape).background(fill).clickable(source, LocalIndication.current, role = Role.Button) { menus.open = null; item.run() }.heightIn(min = 44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (item.icon != null) { Glyph(item.icon, null, Modifier.size(18.dp), if (item.bad) p.bad else p.fg); Spacer(Modifier.width(12.dp)) }
         Text(item.label, Modifier.weight(1f), color = if (item.bad) p.bad else if (item.on && expressive) p.ex.onPc else p.fg, fontSize = 15.sp, style = MaterialTheme.typography.bodyLarge)
         if (item.on) Icon(Icons.Filled.Check, null, Modifier.size(18.dp), tint = if (expressive) p.ex.onPc else p.accent)

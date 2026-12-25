@@ -1,6 +1,7 @@
 // The glass of controls inside a page. They cannot look through the page they are part of, but they can look at what lies behind all of it: the lights, or
-// an app's own picture. That is kept once, very small (which is also its blur), and each control draws its own bent piece of it in one go: no layer of
-// its own and no blur for each, so a long list of them stays cheap. The lens and the lit edge follow Backdrop's (liquid/LICENSE), which draws the dock.
+// an app's own picture. That is kept once, small (which is also its blur), and each control draws its own bent piece of it in one go: no layer of its own and
+// no blur for each, so a long list of them stays cheap. The recipe is LiquidButton's from Backdrop's catalog (vivid, blurred by 2 dp, a lens of 12 and 24 dp,
+// no fill but the tint; Apache 2.0, liquid/LICENSE), and the lens, the lit edge and the blending of the tint follow Backdrop's own.
 package turbonzl.kit
 
 import android.graphics.Bitmap
@@ -43,12 +44,11 @@ class Ground {
     @RequiresApi(33)
     internal fun take(size: Size, density: Float, way: LayoutDirection, draw: DrawScope.() -> Unit) {
         if (size.minDimension < 1f) return
-        // drawn at a px for each dp, then halved twice, which leaves nothing sharp in it
+        // drawn at a px for each dp, then halved: as soft as a blur of 2 dp
         val w = ceil(size.width / density).toInt().coerceAtLeast(4); val h = ceil(size.height / density).toInt().coerceAtLeast(4)
         val large = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         CanvasDrawScope().draw(Density(1f), way, Canvas(large.asImageBitmap()), Size(w.toFloat(), h.toFloat()), draw)
-        val half = Bitmap.createScaledBitmap(large, (w / 2), (h / 2), true)
-        val small = Bitmap.createScaledBitmap(half, (w / 4), (h / 4), true)
+        val small = Bitmap.createScaledBitmap(large, w / 2, h / 2, true)
         scale = small.width / size.width
         picture = BitmapShader(small, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { filterMode = BitmapShader.FILTER_MODE_LINEAR }
     }
@@ -77,22 +77,33 @@ internal fun corners(o: Outline): FloatArray? = when (o) {
 private val PANE by lazy { RuntimeShader(PANE_SOURCE) } // one for all: what is drawn keeps the values it was drawn with
 private val PAINT = android.graphics.Paint()
 
-/** `at`: where the pane is in the window; `fill`: the tint in the glass; `through`: how much of what is right under it (a card) still shows. */
+/** `at`: where the pane is in the window; `fill`: the surface in the glass; `tint`: what colours it, as on a main button; `through`: how much of what is right under it (a card) still shows. */
 @RequiresApi(33)
-internal fun DrawScope.pane(ground: Ground, picture: BitmapShader, at: Offset, radii: FloatArray, fill: Color, through: Float) {
+internal fun DrawScope.pane(ground: Ground, picture: BitmapShader, at: Offset, radii: FloatArray, fill: Color, tint: Color, through: Float, dark: Boolean) {
     val low = size.minDimension / 2
     PANE.setInputShader("ground", picture)
     PANE.setFloatUniform("size", size.width, size.height)
     PANE.setFloatUniform("radii", radii)
     PANE.setFloatUniform("at", at.x - ground.at.x, at.y - ground.at.y)
     PANE.setFloatUniform("scale", ground.scale)
-    PANE.setFloatUniform("bend", minOf(24 * density, low), minOf(32 * density, low))
+    PANE.setFloatUniform("bend", minOf(12 * density, low), 24 * density)
     PANE.setFloatUniform("dp", density)
     PANE.setFloatUniform("through", through)
     PANE.setColorUniform("fill", fill.toArgb())
+    PANE.setColorUniform("tint", tint.toArgb())
+    PANE.setFloatUniform("dark", if (dark) 1f else 0f)
     PAINT.shader = PANE
     drawContext.canvas.nativeCanvas.drawRect(0f, 0f, size.width, size.height, PAINT)
 }
+
+/** What is on glass is read: under light text nothing may be bright, under dark text nothing dark, but the colour stays. Below `knee` it leaves things alone. */
+internal const val CALM = """
+float3 calm(float3 c, float dark, float knee) {
+    float3 b = mix(float3(1.0) - c, c, dark);
+    float l = max(dot(b, float3(0.213, 0.715, 0.072)), 0.001);
+    b *= min(l, knee + max(l - knee, 0.0) * 0.25) / l;
+    return mix(float3(1.0) - b, b, dark);
+}"""
 
 private const val PANE_SOURCE = """
 uniform shader ground;
@@ -103,7 +114,24 @@ uniform float scale;
 uniform float2 bend;
 uniform float dp;
 uniform float through;
+uniform float dark;
 layout(color) uniform half4 fill;
+layout(color) uniform half4 tint;
+
+float lum(float3 c) { return dot(c, float3(0.3, 0.59, 0.11)); }
+float3 withLum(float3 c, float l) {
+    c += l - lum(c);
+    float n = min(min(c.r, c.g), c.b); float x = max(max(c.r, c.g), c.b);
+    if (n < 0.0) c = l + (c - l) * l / max(l - n, 0.0001);
+    if (x > 1.0) c = l + (c - l) * (1.0 - l) / max(x - l, 0.0001);
+    return c;
+}
+float3 hue(float3 b, float3 s) {
+    float n = min(min(s.r, s.g), s.b); float x = max(max(s.r, s.g), s.b);
+    float sat = max(max(b.r, b.g), b.b) - min(min(b.r, b.g), b.b);
+    return withLum((s - n) / max(x - n, 0.0001) * sat, lum(b));
+}
+$CALM
 
 float2 slope(float2 c, float2 h, float r) {
     float2 q = abs(c) - (h - float2(r));
@@ -122,9 +150,11 @@ half4 main(float2 p) {
     float d = (1.0 - sqrt(1.0 - t * t)) * bend.y;
     float3 b = ground.eval((at + p - d * g) * scale).rgb;
     b = clamp(mix(float3(dot(b, float3(0.213, 0.715, 0.072))), b, 1.5), 0.0, 1.0);
+    b = calm(b, dark, 0.45);
+    if (tint.a > 0.0) b = mix(hue(b, float3(tint.rgb)), float3(tint.rgb), 0.75);
     b = mix(b, float3(fill.rgb), float(fill.a));
     float lit = abs(dot(g, float2(0.7071)));
-    float edge = smoothstep(-1.4 * dp, -0.5 * dp, s) * (0.10 + 0.42 * lit) + t * t * t * t * 0.05;
+    float edge = smoothstep(-1.1 * dp, -0.5 * dp, s) * (0.06 + 0.46 * lit);
     b = min(b + edge, 1.0);
     float a = clamp(0.5 - s, 0.0, 1.0) * mix(1.0 - through, 1.0, clamp(edge * 3.0, 0.0, 1.0));
     return half4(half3(b * a), half(a));

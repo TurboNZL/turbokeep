@@ -114,15 +114,15 @@ fun Editor(store: Store, open: Open, shared: SharedTransitionScope, visibility: 
                 else IconKey(R.drawable.ic_l_arrow_left, "Back", size = 48.dp, ink = if (l.expressive) null else p.fg) { store.close() }
                 Text(open.status.label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = when (open.status) { Save.SAVED -> p.muted; Save.DIRTY, Save.SAVING -> p.warn; else -> p.bad })
                 if (n != null) Row(if (l.glass) Modifier.glass(behind, 100.dp, pane = 2).padding(horizontal = 4.dp) else Modifier, horizontalArrangement = Arrangement.spacedBy(if (l.expressive) 3.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val ends = RoundedCornerShape(24.dp, 8.dp, 8.dp, 24.dp); val inner = RoundedCornerShape(8.dp); val last = RoundedCornerShape(8.dp, 24.dp, 24.dp, 8.dp)
-                    fun s(r: RoundedCornerShape) = r.takeIf { l.expressive }
+                    val held = remember { Held() }
                     val done = n.archived || n.id in store.finishing
+                    fun at(i: Int) = Joined(held, i, if (n.trashed) 1 else 4) { !n.trashed && ((it == 0 && n.pinned) || (it == 1 && done)) }
                     if (!n.trashed) {
-                        IconKey(if (n.pinned) R.drawable.ic_l_pin_off else R.drawable.ic_l_pin, if (n.pinned) "Unpin" else "Pin", size = 48.dp, on = n.pinned, bare = l.glass, ink = if (l.glass) (if (n.pinned) p.accent else p.fg) else null, shape = s(ends)) { store.pin(n) }
-                        IconKey(R.drawable.ic_l_circle_check, if (n.archived) "Unarchive" else "Archive", size = 48.dp, on = done, bare = l.glass, ink = if (l.glass) (if (done) p.accent else p.fg) else null, shape = s(inner)) { store.toggleDone(n) }
-                        IconKey(R.drawable.ic_l_trash_2, "Move to the bin", size = 48.dp, bare = l.glass, ink = if (l.glass) p.fg else null, shape = s(inner)) { store.bin(n) }
+                        IconKey(R.drawable.ic_l_pin, if (n.pinned) "Unpin" else "Pin", size = 48.dp, on = n.pinned, bare = l.glass, ink = if (l.glass) (if (n.pinned) p.accent else p.fg) else null, filled = R.drawable.ic_f_pin, joined = at(0)) { store.pin(n) }
+                        IconKey(R.drawable.ic_l_circle_check, if (n.archived) "Unarchive" else "Archive", size = 48.dp, on = done, bare = l.glass, ink = if (l.glass) (if (done) p.accent else p.fg) else null, filled = R.drawable.ic_f_circle_check, joined = at(1)) { store.toggleDone(n) }
+                        IconKey(R.drawable.ic_l_trash_2, "Move to the bin", size = 48.dp, bare = l.glass, ink = if (l.glass) p.fg else null, joined = at(2)) { store.bin(n) }
                     }
-                    IconKey(R.drawable.ic_l_ellipsis, "More", Modifier.spot(more).lent("more"), size = 48.dp, bare = l.glass, ink = if (l.glass) p.fg else null, shape = s(if (n.trashed) RoundedCornerShape(24.dp) else last)) { menus.open = MenuSpec(more.rect, listOf(MenuItem("Copy link", icon = R.drawable.ic_l_link_2) { store.copyLink(n) }, MenuItem("Download", icon = R.drawable.ic_l_download) { store.download(n) }), key = "more", face = { Glyph(R.drawable.ic_l_ellipsis, null, Modifier.size(22.dp), p.fg) }) }
+                    IconKey(R.drawable.ic_l_ellipsis, "More", Modifier.spot(more).lent("more"), size = 48.dp, bare = l.glass, ink = if (l.glass) p.fg else null, joined = at(if (n.trashed) 0 else 3)) { menus.open = MenuSpec(more.rect, listOf(MenuItem("Copy link", icon = R.drawable.ic_l_link_2) { store.copyLink(n) }, MenuItem("Download", icon = R.drawable.ic_l_download) { store.download(n) }), key = "more", face = { Glyph(R.drawable.ic_l_ellipsis, null, Modifier.size(22.dp), p.fg) }) }
                 }
             }
             Box(Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(12.dp)) { NoticeBar(store, behind) }

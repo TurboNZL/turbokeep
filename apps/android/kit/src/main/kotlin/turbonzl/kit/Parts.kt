@@ -79,7 +79,7 @@ fun KButton(label: String, modifier: Modifier = Modifier, strong: Boolean = fals
     if (l.id == "expressive") Button(onClick = onClick, shapes = ButtonDefaults.shapes(), modifier = modifier, enabled = enabled, colors = colors, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)) { Text(label, fontWeight = if (strong) FontWeight.ExtraBold else FontWeight.SemiBold, maxLines = 1) }
     else if (l.glass) {
         val source = remember { MutableInteractionSource() }
-        Box(modifier.squeeze(source, 0.93f).graphicsLayer { alpha = if (enabled) 1f else 0.4f }.heightIn(min = 46.dp).glassy(RoundedCornerShape(100.dp), source, if (strong) p.accent else null).clickable(source, null, enabled, role = Role.Button, onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp), contentAlignment = Alignment.Center) { Text(label, color = if (bad) p.bad else if (strong) p.accentInk else p.fg, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+        Box(modifier.graphicsLayer { alpha = if (enabled) 1f else 0.4f }.heightIn(min = 46.dp).glassy(RoundedCornerShape(100.dp), source, if (strong) p.accent else null).clickable(source, null, enabled, role = Role.Button, onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp), contentAlignment = Alignment.Center) { Text(label, color = if (bad) p.bad else if (strong) p.accentInk else p.fg, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1) }
     } else {
         val source = remember { MutableInteractionSource() }
         Button(onClick = onClick, modifier = modifier.squeeze(source, 0.97f), enabled = enabled, shape = RoundedCornerShape(l.control), colors = colors, border = line, interactionSource = source) { Text(label, maxLines = 1) }
@@ -99,7 +99,7 @@ fun Chip(label: String, on: Boolean, modifier: Modifier = Modifier, leading: (@C
     val fill = if (on) l.strong(p) else if (l.expressive) p.ex.s2 else l.tonal(p)
     val line = if (on) l.strongLine(p) else l.tonalLine(p)
     Row(
-        modifier.squeeze(source).heightIn(min = 38.dp).then(if (l.glass) Modifier.glassy(shape, source, if (on) p.accent else null) else Modifier.clip(shape).background(fill).then(if (line != null) Modifier.border(1.dp, line, shape) else Modifier)).clickable(source, null, onClick = onClick).padding(horizontal = 13.dp, vertical = 8.dp),
+        modifier.then(if (l.glass) Modifier else Modifier.squeeze(source)).heightIn(min = 38.dp).then(if (l.glass) Modifier.glassy(shape, source, if (on) p.accent else null) else Modifier.clip(shape).background(fill).then(if (line != null) Modifier.border(1.dp, line, shape) else Modifier)).clickable(source, null, onClick = onClick).padding(horizontal = 13.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
     ) {
         leading?.invoke()
@@ -211,7 +211,7 @@ fun AddButton(open: Boolean, name: String, modifier: Modifier = Modifier, size: 
     var spin by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(open && cookie) { if (open && cookie) { var last = withFrameNanos { it }; while (true) withFrameNanos { spin = (spin + (it - last) / 7e9f * 360f) % 360f; last = it } } }
     val path = remember { Path() }
-    Box(modifier.squeeze(source, 0.9f).size(size).clickable(source, null, role = Role.Button, onClick = onClick).semantics { contentDescription = name }, contentAlignment = Alignment.Center) {
+    Box(modifier.then(if (l.glass) Modifier.glassy(RoundedCornerShape(100.dp), source, p.accent) else Modifier.squeeze(source, 0.9f)).size(size).clickable(source, null, role = Role.Button, onClick = onClick).semantics { contentDescription = name }, contentAlignment = Alignment.Center) {
         if (cookie) Canvas(Modifier.fillMaxSize()) {
             val r = this.size.minDimension / 2 * (1f + 0.12f * bloom)
             path.rewind()
@@ -223,9 +223,9 @@ fun AddButton(open: Boolean, name: String, modifier: Modifier = Modifier, size: 
             }
             path.close()
             rotate(100f * turn + spin) { drawPath(path, p.accent) }
-        } else {
+        } else if (!l.glass) {
             val shape = RoundedCornerShape(minOf(l.control, 22.dp))
-            if (l.glass) Box(Modifier.fillMaxSize().glassy(RoundedCornerShape(100.dp), source, p.accent)) else Box(Modifier.fillMaxSize().clip(shape).background(l.strong(p)).then(l.strongLine(p)?.let { Modifier.border(1.dp, it, shape) } ?: Modifier))
+            Box(Modifier.fillMaxSize().clip(shape).background(l.strong(p)).then(l.strongLine(p)?.let { Modifier.border(1.dp, it, shape) } ?: Modifier))
         }
         Icon(Icons.Filled.Add, null, Modifier.graphicsLayer { rotationZ = 135f * bloom }, tint = l.strongInk(p))
     }
