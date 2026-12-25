@@ -38,7 +38,16 @@ data class Tag(val title: String, val emoji: String = "", val color: String = ""
 
 enum class Page(val label: String) { HOME("Home"), ARCHIVE("Archive"), BIN("Bin"), SETTINGS("Settings") }
 enum class Scope(val key: String, val label: String) { TASKS("list", "Tasks"), ALL("all", "All notes"), DUE("due", "Due soon") }
-enum class Sort(val key: String, val label: String) { MANUAL("manual", "My order (drag)"), NEWEST("newest", "Newest first"), EDITED("edited", "Recently edited"), OLDEST("oldest", "Oldest first"), DUE("due", "Due date"), TITLE("title", "Title A to Z") }
+/** the keys are the web client's (lib/settings.ts) */
+enum class Sort(val key: String) { MANUAL("manual"), NEWEST("newest"), OLDEST("oldest"), EDITED("edited"), STALE("edited-asc"), DUE("due"), DUE_LAST("due-desc"), TITLE("title"), TITLE_BACK("title-desc") }
+/** What a list can be sorted by, each both ways except your own order; `first` is the way you get when you pick it. */
+enum class SortBy(val label: String, val first: Sort, val other: Sort? = null, val firstWords: String = "", val otherWords: String = "") {
+    MANUAL("My order", Sort.MANUAL), ADDED("Date added", Sort.NEWEST, Sort.OLDEST, "Newest first", "Oldest first"), EDITED("Last edited", Sort.EDITED, Sort.STALE, "Latest first", "Longest ago first"),
+    DUE("Due date", Sort.DUE, Sort.DUE_LAST, "Soonest first", "Latest first"), TITLE("Title", Sort.TITLE, Sort.TITLE_BACK, "A to Z", "Z to A");
+    companion object { fun of(s: Sort) = entries.first { s == it.first || s == it.other } }
+}
+/** is the arrow pointing up (small to large)? */
+val Sort.up get() = this in setOf(Sort.OLDEST, Sort.STALE, Sort.DUE, Sort.TITLE)
 /** where tasks that carry a tag also show under it (Settings > Items) */
 enum class TasksInTags(val label: String) { NEVER("Nowhere (only notes sent to the tag)"), HOME("Just Home"), ARCHIVE("Just the Archive"), BOTH("Home and the Archive");
     fun on(p: Page) = this == BOTH || (this == HOME && p == Page.HOME) || (this == ARCHIVE && p == Page.ARCHIVE)
@@ -79,6 +88,9 @@ data class Filter(val page: Page = Page.HOME, val scope: Scope = Scope.TASKS, va
             Sort.OLDEST -> compareBy { it.createdAt }
             Sort.DUE -> compareBy { it.dueDate ?: "9999" }
             Sort.TITLE -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.title.ifEmpty { it.text } }
+            Sort.STALE -> compareBy { it.updatedAt }
+            Sort.DUE_LAST -> compareByDescending { it.dueDate ?: "" }
+            Sort.TITLE_BACK -> compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.title.ifEmpty { it.text } }
         }))
     }
 }

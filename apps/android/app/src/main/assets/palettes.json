@@ -12,6 +12,7 @@
   "muted": "#ada0ba",
   "accent": "#a855f7",
   "accent-fg": "#1a0f24",
+  "top": "#a855f7",
   "good": "#4ade80",
   "bad": "#f87272",
   "warn": "#f6bb31"
@@ -29,6 +30,7 @@
   "muted": "#a0b2ba",
   "accent": "#f07256",
   "accent-fg": "#0f1d24",
+  "top": "#f07256",
   "good": "#4ade80",
   "bad": "#f87272",
   "warn": "#f6bb31"
@@ -46,6 +48,7 @@
   "muted": "#a0a4ba",
   "accent": "#4e81ef",
   "accent-fg": "#ffffff",
+  "top": "#5787ef",
   "good": "#4ade80",
   "bad": "#f87272",
   "warn": "#f6bb31"
@@ -63,6 +66,7 @@
   "muted": "#61536e",
   "accent": "#8a26e8",
   "accent-fg": "#ffffff",
+  "top": "#6e14c2",
   "good": "#16833e",
   "bad": "#c52020",
   "warn": "#c27e0a"
@@ -80,6 +84,7 @@
   "muted": "#535c6e",
   "accent": "#1b4bbb",
   "accent-fg": "#ffffff",
+  "top": "#1b4bbb",
   "good": "#16833e",
   "bad": "#c52020",
   "warn": "#c27e0a"
@@ -97,6 +102,7 @@
   "muted": "#6e6553",
   "accent": "#c1381f",
   "accent-fg": "#ffffff",
+  "top": "#b8351e",
   "good": "#16833e",
   "bad": "#c52020",
   "warn": "#c27e0a"
@@ -114,6 +120,7 @@
   "muted": "#adadad",
   "accent": "#0dccf2",
   "accent-fg": "#ffffff",
+  "top": "#51daf6",
   "good": "#4ade80",
   "bad": "#f87272",
   "warn": "#f6bb31"
@@ -131,6 +138,7 @@
   "muted": "#a6adc9",
   "accent": "#c298f6",
   "accent-fg": "#0f0f24",
+  "top": "#c298f6",
   "good": "#4ade80",
   "bad": "#f87272",
   "warn": "#f6bb31"
@@ -148,6 +156,7 @@
   "muted": "#20b351",
   "accent": "#35ff75",
   "accent-fg": "#04150a",
+  "top": "#47ff82",
   "good": "#4ade80",
   "bad": "#f87272",
   "warn": "#f6bb31"
@@ -165,6 +174,7 @@
   "muted": "#9a9a9a",
   "accent": "#ee4e22",
   "accent-fg": "#ffffff",
+  "top": "#f27654",
   "good": "#4ade80",
   "bad": "#f87272",
   "warn": "#f6bb31"
@@ -182,6 +192,7 @@
   "muted": "#49454f",
   "accent": "#6750a3",
   "accent-fg": "#ffffff",
+  "top": "#4d2bab",
   "good": "#16833e",
   "bad": "#c52020",
   "warn": "#c27e0a"
@@ -199,6 +210,7 @@
   "muted": "#cac4d0",
   "accent": "#d0bcff",
   "accent-fg": "#391e72",
+  "top": "#d0bcff",
   "good": "#4ade80",
   "bad": "#f87272",
   "warn": "#f6bb31"
@@ -216,6 +228,7 @@
   "muted": "#a0a0a0",
   "accent": "#ffff64",
   "accent-fg": "#000000",
+  "top": "#ffff64",
   "good": "#4ade80",
   "bad": "#f87272",
   "warn": "#f6bb31"
@@ -233,6 +246,7 @@
   "muted": "#b3b3b3",
   "accent": "#1dd75e",
   "accent-fg": "#000000",
+  "top": "#5de98e",
   "good": "#4ade80",
   "bad": "#f87272",
   "warn": "#f6bb31"
@@ -250,6 +264,7 @@
   "muted": "#aaaaaa",
   "accent": "#ff0033",
   "accent-fg": "#ffffff",
+  "top": "#ff476c",
   "good": "#4ade80",
   "bad": "#f87272",
   "warn": "#f6bb31"
@@ -267,6 +282,7 @@
   "muted": "#536a6e",
   "accent": "#098ba5",
   "accent-fg": "#ffffff",
+  "top": "#098ba5",
   "good": "#16833e",
   "bad": "#c52020",
   "warn": "#c27e0a"
@@ -284,6 +300,7 @@
   "muted": "#60536e",
   "accent": "#7331c4",
   "accent-fg": "#ffffff",
+  "top": "#652bab",
   "good": "#16833e",
   "bad": "#c52020",
   "warn": "#c27e0a"
@@ -301,6 +318,7 @@
   "muted": "#536e5b",
   "accent": "#0c8a36",
   "accent-fg": "#ffffff",
+  "top": "#0c8a36",
   "good": "#16833e",
   "bad": "#c52020",
   "warn": "#c27e0a"
@@ -318,6 +336,7 @@
   "muted": "#6e5353",
   "accent": "#d63e14",
   "accent-fg": "#ffffff",
+  "top": "#c43912",
   "good": "#16833e",
   "bad": "#c52020",
   "warn": "#c27e0a"
@@ -335,6 +354,7 @@
   "muted": "#6e5353",
   "accent": "#ffef3a",
   "accent-fg": "#000000",
+  "top": "#d6c400",
   "good": "#16833e",
   "bad": "#c52020",
   "warn": "#c27e0a"
@@ -352,6 +372,7 @@
   "muted": "#6e5353",
   "accent": "#169c45",
   "accent-fg": "#ffffff",
+  "top": "#169c45",
   "good": "#16833e",
   "bad": "#c52020",
   "warn": "#c27e0a"
@@ -369,6 +390,7 @@
   "muted": "#6e5353",
   "accent": "#e6002e",
   "accent-fg": "#ffffff",
+  "top": "#d6002b",
   "good": "#16833e",
   "bad": "#c52020",
   "warn": "#c27e0a"

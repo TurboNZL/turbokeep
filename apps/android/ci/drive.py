@@ -127,6 +127,7 @@ def swipe_up():
 
 for body in [{"title": "Water the plants", "onList": True}, {"title": "Ring the dentist", "text": "Ask about Friday", "onList": True, "dueDate": "2030-01-05T12:00:00.000Z"},
              {"title": "Book flights", "onList": True, "pinned": True}, {"title": "Sales figures", "text": "# Up\n\n- north **12%**\n- south 3%", "noteType": "markdown", "onList": False, "tags": ["work.reports"]},
+             {"title": "Long story", "text": "It begins. " + "And then some more of it. " * 60 + "The very end.", "onList": True, "percentDone": 0.4},
              {"title": "Paint the fence", "onList": True, "tags": ["home"]}, {"title": "Old idea", "onList": False, "trashed": True}]:
     api("POST", "/api/notes", body)
 api("PATCH", "/api/tags", {"title": "work.reports", "emoji": "📈", "color": "2f80ed"})
@@ -209,9 +210,14 @@ back()
 check("Back closes the menu and nothing else", not on_screen("Move to the bin") and on_screen("Buy milk"))
 tap("Change the order", exact=True)
 shot("4-order-menu")
-tap("Title A to Z", exact=True)
+tap("Title", exact=True)
+order = lambda: [t for _, t in sorted((find(t, exact=True)[1], t) for t in ("Paint the fence", "Ring the dentist"))]
+check("sorted by title, A to Z", order() == ["Paint the fence", "Ring the dentist"])
+shot("4-sorted")
+tap("A to Z: turn round", exact=True)
+check("the arrow turns the order round", order() == ["Ring the dentist", "Paint the fence"])
 tap("Change the order", exact=True)
-tap("My order (drag)", exact=True)
+tap("My order", exact=True)
 before = titles()
 x1, y1 = find("Move Ring the dentist"); x2, y2 = find("Move Paint the fence")
 adb("shell", "input", "draganddrop", str(x1), str(y1), str(x2), str(y2 + (60 if y2 > y1 else -60)), "2500")
@@ -242,6 +248,33 @@ shot("9-bin")
 tap("Archive", exact=True, wait=3)
 tap("Home", exact=True, wait=3)
 
+# ---- the glass bar: down on Home, across to Settings, up there ----
+def slide(a, b, name=None):
+    (xa, ya), (xb, yb) = find(a, exact=True), find(b, exact=True)
+    adb("shell", "input", "motionevent", "DOWN", str(xa), str(ya))
+    for i in range(1, 9):
+        adb("shell", "input", "motionevent", "MOVE", str(xa + (xb - xa) * i // 8), str(ya))
+    if name:
+        shot(name)
+    adb("shell", "input", "motionevent", "UP", str(xb), str(ya))
+    time.sleep(3)
+slide("Home", "Settings", "9-dock-held")
+check("sliding along the bar opens the page it is let go on", on_screen("Appearance"))
+slide("Bin", "Archive")  # starts away from the lens, which is on Settings
+check("the bar can be dragged from anywhere", on_screen("Old Tasks") or on_screen("Nothing archived here."))
+tap("Home", exact=True, wait=3)
+
+# ---- a long note is whole at once, also with the server gone ----
+start("-n", f"{APP}/{CODE}.MainActivity", "--es", "path", "/home", wait=5)
+adb("shell", "svc", "wifi", "disable"); adb("shell", "svc", "data", "disable")
+time.sleep(4)
+tap("Edit Long story", wait=2)
+check("a long note opens whole without the server", any("The very end." in n.get("text", "") for n in nodes()))
+adb("shell", "svc", "wifi", "enable"); adb("shell", "svc", "data", "enable")
+time.sleep(12)
+shot("10-long")
+tap("Back", exact=True)
+
 # ---- the editor ----
 tap("Edit Ring the dentist", wait=3)
 shot("10-editor")
@@ -264,6 +297,12 @@ adb("shell", "cmd", "uimode", "night", "yes")
 time.sleep(3)
 tap("Settings", exact=True, wait=3)
 shot("12-settings")
+start("-n", f"{APP}/{CODE}.MainActivity", "--es", "path", "/home")
+shot("12-liquid-dark")
+tap("Edit Ring the dentist", wait=3)
+shot("12-liquid-dark-editor")
+tap("Back", exact=True)
+start("-n", f"{APP}/{CODE}.MainActivity", "--es", "path", "/settings")
 for i, style in enumerate(["Expressive", "Groove", "Jam", "Play", "Wired"]):
     tap(style, exact=True)
     start("-n", f"{APP}/{CODE}.MainActivity", "--es", "path", "/home")
@@ -272,6 +311,23 @@ for i, style in enumerate(["Expressive", "Groove", "Jam", "Play", "Wired"]):
         tap("Add something")
         shot("13-expressive-adding")
         tap("Stop adding", exact=True)
+        back() if on_screen("Stop adding") else None
+        tap("Edit Ring the dentist", wait=3)
+        shot("13-expressive-editor")
+        tap("Back", exact=True)
+        tap("Bin", exact=True, wait=3)
+        shot("13-expressive-bin")
+        tap("Archive", exact=True, wait=3)
+        shot("13-expressive-empty")
+        tap("Tags", exact=True)
+        shot("13-expressive-tags")
+        back()
+        tap("Settings", exact=True, wait=3)
+        shot("13-expressive-settings")
+        tap("Items", exact=True, wait=3)
+        shot("13-expressive-items")
+        tap("Appearance", exact=True)
+        start("-n", f"{APP}/{CODE}.MainActivity", "--es", "path", "/home")
     x, y = find("Buy milk", exact=True)
     adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "900")
     time.sleep(1.5)
@@ -280,6 +336,11 @@ for i, style in enumerate(["Expressive", "Groove", "Jam", "Play", "Wired"]):
     start("-n", f"{APP}/{CODE}.MainActivity", "--es", "path", "/settings")
 swipe_up()
 swipe_up()
+swipe_up()
+x1, y1 = find("Move Archive"); x2, y2 = find("Move Bin")
+adb("shell", "input", "swipe", str(x1 + 200), str(y1), str(x1 + 200), str(y1 - 160), "250")
+time.sleep(1.5)
+check("a finger that scrolls past does not move the pages", find("Move Archive")[1] < find("Move Bin")[1])
 x1, y1 = find("Move Archive"); x2, y2 = find("Move Bin")
 adb("shell", "input", "draganddrop", str(x1), str(y1), str(x2), str(y2 + 20), "1500")
 time.sleep(2)

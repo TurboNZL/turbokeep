@@ -6,6 +6,7 @@ package app.turbokeep.android.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -22,10 +23,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -40,6 +38,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -51,8 +51,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import app.turbokeep.android.R
 import app.turbokeep.android.core.Page
 import app.turbokeep.android.core.Tag
@@ -69,22 +71,31 @@ fun App(store: Store) {
         Box(Modifier.fillMaxSize().background(LocalPalette.current.bg)) {
             if (!store.connected) Connect(store) else Main(store)
             store.pairing?.let { p ->
-                AlertDialog(
-                    onDismissRequest = { store.pairing = null }, title = { Text("Pair this phone?") },
-                    text = { Text("It will connect to ${p.url}${if (p.cfId.isEmpty()) "" else ", with a Cloudflare Access service token"}. Only say yes if you made this code yourself." + if (store.connected) " It replaces the connection this phone has now." else "") },
-                    confirmButton = { KButton("Connect", strong = true) { store.pair(p) } }, dismissButton = { TextButton(onClick = { store.pairing = null }) { Text("Cancel") } },
-                )
+                Ask(
+                    onDismiss = { store.pairing = null }, title = "Pair this phone?", icon = R.drawable.ic_l_link_2,
+                    confirm = { KButton("Connect", strong = true) { store.pair(p) } },
+                ) { Text("It will connect to ${p.url}${if (p.cfId.isEmpty()) "" else ", with a Cloudflare Access service token"}. Only say yes if you made this code yourself." + if (store.connected) " It replaces the connection this phone has now." else "") }
             }
         }
     }
 }
 
-/** A soft wash of the accent, so that glass has something to bend. */
+/** The page itself. Liquid Glass: the engine's four soft lights, so that glass has something to bend; the other styles are one colour. */
 @Composable
 fun Modifier.wash(): Modifier {
     val p = LocalPalette.current
-    val strength = when (LocalLook.current.id) { "liquid" -> 0.30f; "expressive" -> 0.08f; else -> 0f }
-    return background(p.bg).then(if (strength == 0f) Modifier else Modifier.background(Brush.radialGradient(listOf(p.accent.copy(alpha = strength), p.accent.copy(alpha = 0f)), radius = 1300f)))
+    if (!LocalLook.current.glass) return background(p.bg)
+    val d = p.dark
+    return background(p.bg).drawBehind {
+        fun light(x: Float, y: Float, wide: Float, high: Float, c: Color, a: Float) {
+            val r = wide.dp.toPx()
+            withTransform({ translate(size.width * x, size.height * y); scale(1f, high / wide, Offset.Zero) }) { drawCircle(Brush.radialGradient(listOf(c.copy(alpha = a), c.copy(alpha = 0f)), Offset.Zero, r), r, Offset.Zero) }
+        }
+        light(0.06f, -0.08f, 595f, 397f, p.accent, if (d) 0.40f else 0.46f)
+        light(0.98f, 0.06f, 499f, 365f, p.top, if (d) 0.30f else 0.38f)
+        light(0.62f, 1.12f, 555f, 397f, p.bad, if (d) 0.18f else 0.22f)
+        light(0.30f, 0.60f, 384f, 288f, p.good, if (d) 0.10f else 0.16f)
+    }
 }
 
 @Composable
@@ -98,7 +109,7 @@ private fun Main(store: Store) {
         }
     }
     SharedTransitionLayout {
-        AnimatedContent(store.open, contentKey = { it?.id }, label = "open", transitionSpec = { fadeIn(spring(stiffness = 500f)) togetherWith fadeOut(spring(stiffness = 500f)) }) { open ->
+        AnimatedContent(store.open, contentKey = { it?.id }, label = "open", transitionSpec = { fadeIn(spring(stiffness = 1200f)) togetherWith fadeOut(spring(stiffness = 1200f)) }) { open ->
             if (open == null) Shell(store, this@SharedTransitionLayout, this@AnimatedContent) else Editor(store, open, this@SharedTransitionLayout, this@AnimatedContent)
         }
     }
@@ -137,7 +148,7 @@ private fun Shell(store: Store, shared: SharedTransitionScope, visibility: Anima
         TopBar(store, behind, nowhere, adding, { if (adding && typing) rest() else store.compose() }, Modifier.align(Alignment.TopCenter).onSizeChanged { top = it.height })
         Column(Modifier.align(Alignment.BottomCenter).onSizeChanged { bottom = it.height }.imePadding().then(if (typing || attached) Modifier else Modifier.navigationBarsPadding()).then(if (attached) Modifier else Modifier.padding(start = if (look.grouped) 8.dp else 12.dp, end = if (look.grouped) 8.dp else 12.dp, bottom = 8.dp)), verticalArrangement = Arrangement.spacedBy(if (look.grouped) 2.dp else 8.dp)) {
             val inset = if (attached) Modifier.padding(horizontal = 8.dp) else Modifier
-            Box(inset.then(if (look.grouped) Modifier.padding(bottom = 6.dp) else Modifier)) { NoticeBar(store) }
+            Box(inset.then(if (look.grouped) Modifier.padding(bottom = 6.dp) else Modifier)) { NoticeBar(store, behind) }
             val f = store.filter
             if (store.page == Page.HOME && f.q.isEmpty() && !f.dueSoon) Composer(store, behind, inset.then(if (attached && typing) Modifier.padding(bottom = 8.dp) else Modifier), joined = look.grouped && !typing) { adding = it }
             // with the keyboard up, what you are typing gets the room
@@ -179,7 +190,13 @@ private fun TabBar(store: Store, behind: LayerBackdrop) {
     BoxWithConstraints(Modifier.fillMaxWidth().then(slab).height(if (l.grouped) 68.dp else 60.dp)) {
         val each = maxWidth / pages.size
         val at by animateDpAsState(each * pages.indexOf(store.page), spring(dampingRatio = 0.75f, stiffness = 420f), label = "tab")
-        if (l.tab == Tab.PILL) Box(Modifier.offset(x = at).width(each).fillMaxHeight().padding(6.dp).clip(RoundedCornerShape(100.dp)).background(p.ex.sc))
+        if (l.tab == Tab.PILL) {
+            // a pill between the others; at an end of the slab it takes the slab's own corners, and it turns from one into the other on the way
+            val where = at / each; val last = pages.lastIndex
+            val first = (1f - where).coerceIn(0f, 1f); val end = (where - (last - 1)).coerceIn(0f, 1f)
+            val round = 28.dp; val top = 6.dp; val low = 22.dp
+            Box(Modifier.offset(x = at).width(each).fillMaxHeight().padding(6.dp).clip(RoundedCornerShape(lerp(round, top, first), lerp(round, top, end), lerp(round, low, end), lerp(round, low, first))).background(p.ex.sc))
+        }
         if (l.tab == Tab.UNDERLINE) Box(Modifier.align(Alignment.BottomStart).offset(x = at).width(each).height(3.dp).background(p.accent))
         Row(Modifier.fillMaxSize()) {
             for (page in pages) {
@@ -187,15 +204,16 @@ private fun TabBar(store: Store, behind: LayerBackdrop) {
                 val source = remember { MutableInteractionSource() }
                 Column(Modifier.weight(1f).fillMaxHeight().squeeze(source, 0.92f).clickable(source, null, role = Role.Tab) { store.visit(page) }.semantics { selected = on }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     val ink = if (on) l.tabInk(p) else p.muted
-                    Icon(iconOf(page), null, tint = ink, modifier = Modifier.size(22.dp))
-                    Text(page.label, style = MaterialTheme.typography.labelSmall, color = ink)
+                    val pop by animateFloatAsState(if (on && l.expressive) 1.14f else 1f, spring(dampingRatio = 0.4f, stiffness = 500f), label = "pop")
+                    Icon(iconOf(page), null, tint = ink, modifier = Modifier.size(22.dp).graphicsLayer { scaleX = pop; scaleY = pop })
+                    Text(page.label, style = MaterialTheme.typography.labelSmall, fontWeight = if (on && l.expressive) FontWeight.ExtraBold else null, color = ink)
                 }
             }
         }
     }
 }
 @Composable
-fun iconOf(p: Page): ImageVector = when (p) { Page.HOME -> Icons.Filled.Home; Page.ARCHIVE -> ImageVector.vectorResource(R.drawable.ic_archive); Page.BIN -> Icons.Filled.Delete; Page.SETTINGS -> Icons.Filled.Settings }
+fun iconOf(p: Page): ImageVector = ImageVector.vectorResource(when (p) { Page.HOME -> R.drawable.ic_l_house; Page.ARCHIVE -> R.drawable.ic_l_archive; Page.BIN -> R.drawable.ic_l_trash_2; Page.SETTINGS -> R.drawable.ic_l_settings })
 
 private val FILTERS = listOf("tag:" to "a tag", "-tag:" to "not a tag", "before:" to "2026-06", "after:" to "2026", "is:" to "task, note, pinned, markdown", "has:" to "date, tags, text")
 private val VALUES = mapOf("is" to listOf("task", "note", "pinned", "markdown"), "has" to listOf("date", "tags", "text"))
@@ -223,10 +241,15 @@ private fun TopBar(store: Store, behind: LayerBackdrop, nowhere: FocusRequester,
     var text by remember(here, q) { mutableStateOf(TextFieldValue(q, TextRange(q.length))) }
     val where = when (here) { Page.ARCHIVE -> "the Archive"; Page.BIN -> "the Bin"; else -> "Home" }
     Column(modifier.statusBarsPadding().padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth().bar(behind).then(if (l.tab == Tab.UNDERLINE) Modifier.drawBehind { drawRect(p.accent, Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx())) } else Modifier).padding(6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val apart = l.glass || l.expressive
+        val high = if (apart) 50.dp else 44.dp
+        Row(Modifier.fillMaxWidth().then(if (apart) Modifier else Modifier.bar(behind)).then(if (l.tab == Tab.UNDERLINE) Modifier.drawBehind { drawRect(p.accent, Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx())) } else Modifier).then(if (apart) Modifier.padding(vertical = 3.dp) else Modifier.padding(6.dp)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // the emblem fills only the middle of its drawing
-            Box(Modifier.padding(start = 4.dp).size(34.dp), contentAlignment = Alignment.Center) { Image(painterResource(R.drawable.ic_launcher_foreground), "TurboKeep", Modifier.requiredSize(64.dp)) }
-            Row(Modifier.weight(1f).clip(RoundedCornerShape(minOf(l.control, 22.dp))).background(p.fg.copy(alpha = 0.08f)).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            val emblem = @Composable { Box(Modifier.padding(start = 4.dp).size(34.dp), contentAlignment = Alignment.Center) { Image(painterResource(R.drawable.ic_launcher_foreground), "TurboKeep", Modifier.requiredSize(64.dp)) } }
+            if (!apart) emblem()
+            val box = when { l.glass -> Modifier.height(high).glass(behind, 100.dp).padding(start = 4.dp, end = 10.dp); l.expressive -> Modifier.height(high).clip(RoundedCornerShape(100.dp)).background(p.ex.s2).padding(start = 4.dp, end = 12.dp); else -> Modifier.clip(RoundedCornerShape(minOf(l.control, 22.dp))).background(p.fg.copy(alpha = 0.08f)).padding(horizontal = 10.dp) }
+            Row(Modifier.weight(1f).then(box), verticalAlignment = Alignment.CenterVertically) {
+                if (apart) { emblem(); Spacer(Modifier.width(6.dp)) }
                 Icon(Icons.Filled.Search, null, tint = p.muted, modifier = Modifier.size(18.dp))
                 BasicTextField(
                     text, { text = it }, Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 11.dp).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = "Search $where" },
@@ -236,7 +259,7 @@ private fun TopBar(store: Store, behind: LayerBackdrop, nowhere: FocusRequester,
                 )
                 if (text.text.isNotEmpty()) Icon(Icons.Filled.Clear, "Clear the search", tint = p.muted, modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable { text = TextFieldValue(""); if (q.isNotEmpty()) store.search("") }.padding(4.dp).size(18.dp))
             }
-            AddButton(adding, onClick = onAdd)
+            AddButton(adding, size = high, onClick = onAdd)
         }
         val offers = if (focused && WindowInsets.isImeVisible) suggestions(text.text, store.tags) else emptyList()
         if (offers.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -275,9 +298,15 @@ private fun Composer(store: Store, behind: LayerBackdrop, modifier: Modifier, jo
 }
 
 @Composable
-fun NoticeBar(store: Store) {
+fun NoticeBar(store: Store, behind: LayerBackdrop) {
+    val p = LocalPalette.current
+    val l = LocalLook.current
     AnimatedContent(store.notice, transitionSpec = { (slideInVertically { it / 2 } + fadeIn()) togetherWith fadeOut() }, label = "notice") { n ->
         if (n == null) Spacer(Modifier.fillMaxWidth())
+        else if (l.glass || l.expressive) Row(Modifier.fillMaxWidth().then(if (l.glass) Modifier.glass(behind, 26.dp, thick = true) else Modifier.clip(RoundedCornerShape(26.dp)).background(p.ex.pc)).clickable { store.dismiss() }.heightIn(min = 52.dp).padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(n.message, Modifier.weight(1f), color = if (l.glass) p.fg else p.ex.onPc, style = MaterialTheme.typography.bodyMedium)
+            n.undo?.let { undo -> KButton("Undo", strong = true) { store.dismiss(); undo() } }
+        }
         else Snackbar(Modifier.clickable { store.dismiss() }, shape = RoundedCornerShape(minOf(LocalLook.current.card, 16.dp)), containerColor = LocalPalette.current.fg, contentColor = LocalPalette.current.bg,
             action = n.undo?.let { undo -> { TextButton(onClick = { store.dismiss(); undo() }) { Text("Undo", color = LocalPalette.current.bg) } } }) { Text(n.message) }
     }

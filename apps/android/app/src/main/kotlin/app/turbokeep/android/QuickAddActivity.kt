@@ -66,7 +66,7 @@ class QuickAddActivity : ComponentActivity() {
                     }
                 }
                 Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { finish() }.safeDrawingPadding().padding(10.dp), contentAlignment = Alignment.BottomCenter) {
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(LocalLook.current.bar)).background(LocalPalette.current.surface).clickable(remember { MutableInteractionSource() }, null) {}.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(LocalLook.current.bar)).background(LocalLook.current.menuFill(LocalPalette.current)).then(if (LocalLook.current.glass) Modifier.rim(LocalPalette.current.dark, RoundedCornerShape(LocalLook.current.bar)) else Modifier).clickable(remember { MutableInteractionSource() }, null) {}.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(if (shared != null) "Save to TurboKeep" else "Add to TurboKeep", style = MaterialTheme.typography.titleLarge)
                         if (subject != null) Text(subject, style = MaterialTheme.typography.titleMedium, maxLines = 2)
                         KField(text, { text = it }, "Add something", Modifier.heightIn(max = 260.dp).focusRequester(ask), single = false, keys = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))

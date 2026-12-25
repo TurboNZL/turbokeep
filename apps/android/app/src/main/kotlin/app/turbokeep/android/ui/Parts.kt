@@ -3,6 +3,7 @@
 // The controls every screen uses, wearing whichever of the six styles is chosen.
 package app.turbokeep.android.ui
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
@@ -18,6 +19,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -30,6 +33,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -57,6 +61,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.turbokeep.android.R
 import app.turbokeep.android.core.Block
 import app.turbokeep.android.core.Span
 import app.turbokeep.android.core.linkedNotes
@@ -75,19 +80,23 @@ fun Modifier.card(shape: RoundedCornerShape = RoundedCornerShape(LocalLook.curre
     val p = LocalPalette.current
     val l = LocalLook.current
     val line = l.cardLine(p)
-    return clip(shape).background(l.cardFill(p)).then(if (l.glass) Modifier.rim(p.dark, shape) else if (line != null) Modifier.border(1.dp, line, shape) else Modifier)
+    if (l.glass) return clip(shape).background(l.cardFill(p)).drawBehind { sheen(p.dark) }.rim(p.dark, shape)
+    return clip(shape).background(l.cardFill(p)).then(if (line != null) Modifier.border(1.dp, line, shape) else Modifier)
 }
 
 @Composable
 fun KButton(label: String, modifier: Modifier = Modifier, strong: Boolean = false, enabled: Boolean = true, bad: Boolean = false, onClick: () -> Unit) {
     val p = LocalPalette.current
     val l = LocalLook.current
-    val colors = ButtonDefaults.buttonColors(containerColor = if (strong) l.strong(p) else l.tonal(p), contentColor = if (bad) p.bad else if (strong) l.strongInk(p) else p.fg)
+    val colors = ButtonDefaults.buttonColors(containerColor = if (strong) l.strong(p) else l.tonal(p), contentColor = if (bad) p.bad else if (strong) l.strongInk(p) else if (l.expressive) p.ex.onSc else p.fg)
     val line = (if (strong) l.strongLine(p) else l.tonalLine(p))?.let { BorderStroke(if (l.id == "groove") 2.dp else 1.dp, if (enabled) it else it.copy(alpha = 0.3f)) }
-    if (l.id == "expressive") Button(onClick = onClick, shapes = ButtonDefaults.shapes(), modifier = modifier, enabled = enabled, colors = colors) { Text(label, maxLines = 1) }
-    else {
+    if (l.id == "expressive") Button(onClick = onClick, shapes = ButtonDefaults.shapes(), modifier = modifier, enabled = enabled, colors = colors, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)) { Text(label, fontWeight = if (strong) FontWeight.ExtraBold else FontWeight.SemiBold, maxLines = 1) }
+    else if (l.glass) {
         val source = remember { MutableInteractionSource() }
-        Button(onClick = onClick, modifier = modifier.squeeze(source, if (l.glass) 0.93f else 0.97f), enabled = enabled, shape = RoundedCornerShape(l.control), colors = colors, border = line, interactionSource = source) { Text(label, maxLines = 1) }
+        Box(modifier.squeeze(source, 0.93f).graphicsLayer { alpha = if (enabled) 1f else 0.4f }.heightIn(min = 46.dp).glassy(RoundedCornerShape(100.dp), source, if (strong) p.accent else null).clickable(source, null, enabled, role = Role.Button, onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp), contentAlignment = Alignment.Center) { Text(label, color = if (bad) p.bad else if (strong) p.accentInk else p.fg, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+    } else {
+        val source = remember { MutableInteractionSource() }
+        Button(onClick = onClick, modifier = modifier.squeeze(source, 0.97f), enabled = enabled, shape = RoundedCornerShape(l.control), colors = colors, border = line, interactionSource = source) { Text(label, maxLines = 1) }
     }
 }
 
@@ -97,13 +106,14 @@ fun Chip(label: String, on: Boolean, modifier: Modifier = Modifier, leading: (@C
     val p = LocalPalette.current
     val l = LocalLook.current
     val source = remember { MutableInteractionSource() }
-    // Expressive squares off what is on
-    val r by animateFloatAsState(if (l.id == "expressive" && on) 12f else minOf(l.control, 20.dp).value, spring(dampingRatio = 0.6f, stiffness = 800f), label = "chip")
+    val pressed by source.collectIsPressedAsState()
+    // Expressive tightens under the finger and is round when it is on
+    val r by animateFloatAsState(if (l.expressive) (if (pressed) 6f else if (on) 20f else 12f) else minOf(l.control, 20.dp).value, spring(dampingRatio = 0.6f, stiffness = 800f), label = "chip")
     val shape = RoundedCornerShape(r.coerceAtLeast(0f).dp) // the spring overshoots, and there is nothing squarer than square
-    val fill = if (on) l.strong(p) else l.tonal(p)
+    val fill = if (on) l.strong(p) else if (l.expressive) p.ex.s2 else l.tonal(p)
     val line = if (on) l.strongLine(p) else l.tonalLine(p)
     Row(
-        modifier.squeeze(source).heightIn(min = 38.dp).clip(shape).background(fill).then(if (line != null) Modifier.border(1.dp, line, shape) else Modifier).clickable(source, null, onClick = onClick).padding(horizontal = 13.dp, vertical = 8.dp),
+        modifier.squeeze(source).heightIn(min = 38.dp).then(if (l.glass) Modifier.glassy(shape, source, if (on) p.accent else null) else Modifier.clip(shape).background(fill).then(if (line != null) Modifier.border(1.dp, line, shape) else Modifier)).clickable(source, null, onClick = onClick).padding(horizontal = 13.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
     ) {
         leading?.invoke()
@@ -114,25 +124,22 @@ fun Chip(label: String, on: Boolean, modifier: Modifier = Modifier, leading: (@C
 /** The checkbox: fills and pops when ticked. */
 @Composable
 fun Tick(done: Boolean, name: String, onClick: () -> Unit) {
-    val p = LocalPalette.current
-    val l = LocalLook.current
-    val grow by animateFloatAsState(if (done) 1f else 0f, spring(dampingRatio = 0.45f, stiffness = 500f), label = "tick")
-    val shape = RoundedCornerShape(l.tick)
-    Box(Modifier.size(46.dp).clip(RoundedCornerShape(100.dp)).clickable(onClick = onClick).semantics { contentDescription = (if (done) "Unarchive: " else "Archive: ") + name }, contentAlignment = Alignment.Center) {
-        Box(Modifier.size(22.dp).border(2.dp, if (done) l.tickInk(p).takeIf { l.id == "wired" } ?: l.tickFill(p) else p.muted, shape))
-        Box(Modifier.size(22.dp).graphicsLayer { scaleX = grow; scaleY = grow; alpha = grow.coerceIn(0f, 1f) }.clip(shape).background(l.tickFill(p)), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.Check, null, tint = l.tickInk(p), modifier = Modifier.size(17.dp))
-        }
-    }
+    Box(Modifier.size(46.dp).clip(RoundedCornerShape(100.dp)).clickable(onClick = onClick).semantics { contentDescription = (if (done) "Unarchive: " else "Archive: ") + name }, contentAlignment = Alignment.Center) { Mark(done) }
 }
 
 @Composable
 fun KField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, single: Boolean = true, hide: VisualTransformation = VisualTransformation.None, keys: KeyboardOptions = KeyboardOptions.Default, actions: KeyboardActions = KeyboardActions.Default, style: TextStyle = LocalTextStyle.current, enabled: Boolean = true) {
     val p = LocalPalette.current
     val l = LocalLook.current
-    TextField(value, onChange, modifier.fillMaxWidth(), label = { Text(label) }, singleLine = single, visualTransformation = hide, keyboardOptions = keys, keyboardActions = actions, textStyle = style, enabled = enabled,
-        shape = RoundedCornerShape(minOf(l.card, 16.dp)),
-        colors = TextFieldDefaults.colors(focusedContainerColor = p.raised.copy(alpha = 0.7f), unfocusedContainerColor = p.raised.copy(alpha = 0.7f), disabledContainerColor = p.raised.copy(alpha = 0.4f),
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(l.field)
+    val fill = if (l.expressive) p.ex.s2 else p.raised.copy(alpha = if (l.glass) 0.5f else 0.7f)
+    val ring by animateColorAsState(if (focused) p.accent else if (l.glass) (if (p.dark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.10f)) else Color.Transparent, label = "ring")
+    val lined = if (l.glass || l.expressive) Modifier.border(if (focused) 2.dp else 1.dp, ring, shape) else Modifier
+    TextField(value, onChange, modifier.fillMaxWidth().then(lined), label = { Text(label) }, singleLine = single, visualTransformation = hide, keyboardOptions = keys, keyboardActions = actions, textStyle = style, enabled = enabled,
+        shape = shape, interactionSource = source,
+        colors = TextFieldDefaults.colors(focusedContainerColor = fill, unfocusedContainerColor = fill, disabledContainerColor = fill.copy(alpha = fill.alpha * 0.6f),
             focusedIndicatorColor = if (l.tab == Tab.UNDERLINE) p.accent else Color.Transparent, unfocusedIndicatorColor = if (l.tab == Tab.UNDERLINE) p.muted else Color.Transparent, disabledIndicatorColor = Color.Transparent))
 }
 
@@ -157,8 +164,8 @@ fun Emoji(store: Store, value: String, size: TextUnit = 16.sp, box: Dp = 20.dp) 
 /** One settings topic. */
 @Composable
 fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().card().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, color = if (LocalLook.current.id in setOf("wired", "groove")) LocalPalette.current.accent else LocalPalette.current.fg)
+    Column(Modifier.fillMaxWidth().card().padding(if (LocalLook.current.expressive) 20.dp else 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(title, style = if (LocalLook.current.expressive) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium, color = if (LocalLook.current.id in setOf("wired", "groove")) LocalPalette.current.accent else LocalPalette.current.fg)
         content()
     }
 }
@@ -196,6 +203,8 @@ fun Level(value: Float, set: (Float) -> Unit, done: (Float) -> Unit, modifier: M
 
 @Composable
 fun Toggle(label: String, on: Boolean, set: (Boolean) -> Unit) {
+    val p = LocalPalette.current
+    val l = LocalLook.current
     val now by rememberUpdatedState(on)
     val change by rememberUpdatedState(set)
     if (LocalLook.current.glass) {
@@ -207,14 +216,14 @@ fun Toggle(label: String, on: Boolean, set: (Boolean) -> Unit) {
     }
     Row(Modifier.fillMaxWidth().clickable { set(!on) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Switch(on, set)
+        Switch(on, set, thumbContent = if (l.expressive && on) ({ Icon(Icons.Filled.Check, null, Modifier.size(SwitchDefaults.IconSize), tint = p.accent) }) else null)
     }
 }
 
 /** A question before something that cannot be undone. */
 @Composable
 fun Confirm(text: String, yes: String, onDismiss: () -> Unit, onYes: () -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, text = { Text(text) }, confirmButton = { KButton(yes, bad = true) { onDismiss(); onYes() } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+    Ask(onDismiss, icon = R.drawable.ic_l_trash_2, bad = true, confirm = { KButton(yes, bad = true) { onDismiss(); onYes() } }) { Text(text, style = MaterialTheme.typography.bodyLarge) }
 }
 
 /** Markdown as a note shows it. A link to another note of this server opens it here. */
@@ -257,7 +266,7 @@ private val SHUT = CubicBezierEasing(0.3f, 0f, 0.2f, 1f)
  * the circle blossoms into a nine-lobed cookie, turns a little and keeps turning slowly; closing runs the same motion backwards.
  */
 @Composable
-fun AddButton(open: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun AddButton(open: Boolean, modifier: Modifier = Modifier, size: Dp = 44.dp, onClick: () -> Unit) {
     val p = LocalPalette.current
     val l = LocalLook.current
     val cookie = l.id == "expressive"
@@ -268,9 +277,9 @@ fun AddButton(open: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit)
     var spin by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(open && cookie) { if (open && cookie) { var last = withFrameNanos { it }; while (true) withFrameNanos { spin = (spin + (it - last) / 7e9f * 360f) % 360f; last = it } } }
     val path = remember { Path() }
-    Box(modifier.squeeze(source, 0.9f).size(44.dp).clickable(source, null, role = Role.Button, onClick = onClick).semantics { contentDescription = if (open) "Stop adding" else "New" }, contentAlignment = Alignment.Center) {
+    Box(modifier.squeeze(source, 0.9f).size(size).clickable(source, null, role = Role.Button, onClick = onClick).semantics { contentDescription = if (open) "Stop adding" else "New" }, contentAlignment = Alignment.Center) {
         if (cookie) Canvas(Modifier.fillMaxSize()) {
-            val r = size.minDimension / 2 * (1f + 0.12f * bloom)
+            val r = this.size.minDimension / 2 * (1f + 0.12f * bloom)
             path.rewind()
             for (i in 0 until 180) {
                 val a = i * 2 * PI.toFloat() / 180
@@ -282,7 +291,7 @@ fun AddButton(open: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit)
             rotate(100f * turn + spin) { drawPath(path, p.accent) }
         } else {
             val shape = RoundedCornerShape(minOf(l.control, 22.dp))
-            Box(Modifier.fillMaxSize().clip(shape).background(l.strong(p)).then(l.strongLine(p)?.let { Modifier.border(1.dp, it, shape) } ?: Modifier))
+            if (l.glass) Box(Modifier.fillMaxSize().glassy(RoundedCornerShape(100.dp), source, p.accent)) else Box(Modifier.fillMaxSize().clip(shape).background(l.strong(p)).then(l.strongLine(p)?.let { Modifier.border(1.dp, it, shape) } ?: Modifier))
         }
         Icon(Icons.Filled.Add, null, Modifier.graphicsLayer { rotationZ = 135f * bloom }, tint = l.strongInk(p))
     }

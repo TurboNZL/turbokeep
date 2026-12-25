@@ -17,10 +17,11 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import org.json.JSONArray
 
-data class Palette(val id: String, val label: String, val dark: Boolean, val bg: Color, val surface: Color, val raised: Color, val line: Color, val fg: Color, val muted: Color, val accent: Color, val accentInk: Color, val good: Color, val bad: Color, val warn: Color, val pair: String = "") {
+data class Palette(val id: String, val label: String, val dark: Boolean, val bg: Color, val surface: Color, val raised: Color, val line: Color, val fg: Color, val muted: Color, val accent: Color, val accentInk: Color, val top: Color, val good: Color, val bad: Color, val warn: Color, val pair: String = "") {
     val ex by lazy { Ex(accent, dark) }
 }
 
@@ -33,7 +34,7 @@ fun readPalettes(json: String): List<Palette> = JSONArray(json).let { a ->
     List(a.length()) {
         val o = a.getJSONObject(it)
         fun c(k: String) = hex(o.getString(k)) ?: Color.Gray
-        Palette(o.getString("id"), o.getString("label"), o.getBoolean("dark"), c("bg"), c("surface"), c("raised"), c("line"), c("fg"), c("muted"), c("accent"), c("accent-fg"), c("good"), c("bad"), c("warn"), o.optString("pair"))
+        Palette(o.getString("id"), o.getString("label"), o.getBoolean("dark"), c("bg"), c("surface"), c("raised"), c("line"), c("fg"), c("muted"), c("accent"), c("accent-fg"), c("top"), c("good"), c("bad"), c("warn"), o.optString("pair"))
     }
 }
 
@@ -43,17 +44,19 @@ val LocalPalette = staticCompositionLocalOf<Palette> { error("no palette") }
 fun KeepTheme(style: String, palette: String, palettes: List<Palette>, wear: ((Palette, Look) -> Unit)? = null, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val dark = isSystemInDarkTheme()
-    val p = palettes.firstOrNull { it.id == palette } ?: palettes.first { it.id == if (dark) "purple" else "purple-light" }
+    val worn = palettes.firstOrNull { it.id == palette } ?: palettes.first { it.id == if (dark) "purple" else "purple-light" }
     val look = lookOf(style)
+    // Expressive colours every surface from the accent, the page too
+    val p = remember(worn, look) { if (look.id == "expressive") worn.copy(bg = worn.ex.s0, surface = worn.ex.s1, raised = worn.ex.s3) else worn }
     val view = LocalView.current
     SideEffect { (context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view).apply { isAppearanceLightStatusBars = !p.dark; isAppearanceLightNavigationBars = !p.dark } } }
-    LaunchedEffect(p, look) { wear?.invoke(p, look) }
+    LaunchedEffect(worn, look) { wear?.invoke(worn, look) }
 
     val tint = look.tonal(p)
     val m3e = look.id == "expressive"
     val scheme = (if (p.dark) darkColorScheme() else lightColorScheme()).copy(
         primary = p.accent, onPrimary = p.accentInk, primaryContainer = if (m3e) p.ex.pc else p.accent.copy(alpha = 0.32f), onPrimaryContainer = if (m3e) p.ex.onPc else p.fg,
-        secondaryContainer = if (tint == Color.Transparent) p.raised else tint, onSecondaryContainer = p.fg, tertiaryContainer = p.raised, onTertiaryContainer = p.fg,
+        secondaryContainer = if (tint == Color.Transparent) p.raised else tint, onSecondaryContainer = p.fg, tertiaryContainer = if (m3e) p.ex.tc else p.raised, onTertiaryContainer = if (m3e) p.ex.onTc else p.fg,
         background = p.bg, onBackground = p.fg, surface = p.bg, onSurface = p.fg, onSurfaceVariant = p.muted,
         surfaceContainerLowest = p.bg, surfaceContainerLow = p.surface, surfaceContainer = look.menuFill(p), surfaceContainerHigh = if (m3e) p.ex.s2 else p.surface, surfaceContainerHighest = if (m3e) p.ex.s3 else p.raised,
         outline = p.muted.copy(alpha = 0.6f), outlineVariant = p.line, error = p.bad,
@@ -68,9 +71,9 @@ fun KeepTheme(style: String, palette: String, palettes: List<Palette>, wear: ((P
     val t = Typography()
     fun TextStyle.f(w: FontWeight? = null) = copy(fontFamily = family, fontWeight = w ?: fontWeight)
     val type = t.copy(
-        displaySmall = t.displaySmall.f(), headlineLarge = t.headlineLarge.f(), headlineMedium = t.headlineMedium.f(look.titleWeight).copy(fontSize = look.titleSize, lineHeight = look.titleSize * 1.2f), headlineSmall = t.headlineSmall.f(if (look.titleWeight == FontWeight.Light) FontWeight.Light else FontWeight.SemiBold),
-        titleLarge = t.titleLarge.f(FontWeight.SemiBold), titleMedium = t.titleMedium.f(FontWeight.SemiBold), titleSmall = t.titleSmall.f(FontWeight.SemiBold),
-        bodyLarge = t.bodyLarge.f(), bodyMedium = t.bodyMedium.f(), bodySmall = t.bodySmall.f(), labelLarge = t.labelLarge.f(), labelMedium = t.labelMedium.f(), labelSmall = t.labelSmall.f(),
+        displaySmall = t.displaySmall.f(), headlineLarge = t.headlineLarge.f(), headlineMedium = t.headlineMedium.f(look.titleWeight).copy(fontSize = look.titleSize, lineHeight = look.titleSize * 1.2f, letterSpacing = if (m3e) (-0.8).sp else 0.sp), headlineSmall = t.headlineSmall.f(if (look.titleWeight == FontWeight.Light) FontWeight.Light else FontWeight.SemiBold),
+        titleLarge = t.titleLarge.f(if (m3e) FontWeight.ExtraBold else FontWeight.SemiBold), titleMedium = t.titleMedium.f(if (m3e) FontWeight.Bold else FontWeight.SemiBold), titleSmall = t.titleSmall.f(FontWeight.SemiBold),
+        bodyLarge = t.bodyLarge.f(), bodyMedium = t.bodyMedium.f(), bodySmall = t.bodySmall.f(), labelLarge = t.labelLarge.f(if (m3e) FontWeight.SemiBold else null), labelMedium = t.labelMedium.f(), labelSmall = t.labelSmall.f(),
     )
     fun r(max: Int) = RoundedCornerShape(minOf(look.card, max.dp))
     CompositionLocalProvider(LocalPalette provides p, LocalLook provides look) {

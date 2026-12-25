@@ -4,6 +4,7 @@
 package app.turbokeep.android.ui
 
 import androidx.compose.animation.*
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.*
@@ -12,6 +13,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -21,10 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -46,9 +46,11 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -113,6 +115,10 @@ fun ListPage(store: Store, page: Page, room: PaddingValues, shared: SharedTransi
     var emptying by remember { mutableStateOf(false) }
     val movable = f.canReorder(sort) && notes.size > 1
 
+    val counts = page == Page.HOME && f.scope == Scope.TASKS && f.tag.isEmpty() && f.q.isEmpty()
+    val entrance = store.entrance
+    remember(f) { entrance.open(f) }
+
     LaunchedEffect(f) { list.scrollToItem(0) }
     // near the top or the bottom, the list moves along under a held item
     LaunchedEffect(drag.id) {
@@ -130,22 +136,29 @@ fun ListPage(store: Store, page: Page, room: PaddingValues, shared: SharedTransi
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = room, verticalArrangement = Arrangement.spacedBy(l.gap)) {
         item(key = "head") {
             Column(Modifier.padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (page != Page.BIN) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (page != Page.BIN) Segments(buildList {
                     for (s in Scope.entries) if (page != Page.ARCHIVE || s != Scope.DUE) {
                         val on = f.tag.isEmpty() && f.scope == s
-                        val n = if (on && s == Scope.TASKS && page == Page.HOME && f.q.isEmpty()) " ${notes.size}" else ""
-                        Chip((if (page == Page.ARCHIVE && s == Scope.TASKS) "Old Tasks" else s.label) + n, on, Modifier.weight(if (s == Scope.TASKS) 1f else 1.15f)) { store.show(f.copy(scope = s, tag = "", q = "")) }
+                        val n = if (on && counts && !l.expressive) " ${notes.size}" else ""
+                        add(Seg((if (page == Page.ARCHIVE && s == Scope.TASKS) "Old Tasks" else s.label) + n, on, if (s == Scope.TASKS) 1f else 1.15f) { store.show(f.copy(scope = s, tag = "", q = "")) })
                     }
-                    Chip(if (f.tag.isEmpty()) "Tags" else f.tag.substringAfterLast('.'), f.tag.isNotEmpty(), Modifier.weight(1f), onClick = { tagSheet = true })
-                }
+                    add(Seg(if (f.tag.isEmpty()) "Tags" else f.tag.substringAfterLast('.'), f.tag.isNotEmpty()) { tagSheet = true })
+                })
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val look = store.tags.firstOrNull { it.title == f.tag }
                     if (look != null && look.emoji.isNotEmpty()) { Emoji(store, look.emoji, 24.sp, 28.dp); Spacer(Modifier.width(8.dp)) }
                     val name = when { f.q.isNotEmpty() -> "Search"; page == Page.BIN -> "Bin"; f.tag.isNotEmpty() -> f.tag.substringAfterLast('.'); page == Page.ARCHIVE -> if (f.scope == Scope.TASKS) "Old Tasks" else "Archive"; else -> f.scope.label }
-                    Text(name, Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // how many there are, on a cookie that turns a notch each time one comes or goes
+                        if (l.expressive && counts && notes.isNotEmpty()) {
+                            val turn by animateFloatAsState(notes.size * 40f, spring(dampingRatio = 0.5f, stiffness = 200f), label = "count")
+                            Badge(MaterialShapes.Cookie9Sided, p.ex.tc, 40.dp, { turn }) { Text("${notes.size}", color = p.ex.onTc, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold) }
+                        }
+                    }
                     if (store.loading && !store.known) Loading(Modifier.size(30.dp))
                     if (page == Page.BIN) { if (notes.isNotEmpty()) KButton("Empty the bin", bad = true) { emptying = true } }
-                    else if (f.dueSoon) Small("Closest first") else SortMenu(sort) { store.chooseSort(f, it) }
+                    else if (f.dueSoon) Small("Closest first") else SortControl(sort) { store.chooseSort(f, it) }
                 }
                 if (f.q.isNotEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically) { Small("Results for “${f.q}”"); TextButton(onClick = { store.search("") }) { Text("Clear") } }
@@ -159,21 +172,20 @@ fun ListPage(store: Store, page: Page, room: PaddingValues, shared: SharedTransi
         itemsIndexed(notes, key = { _, n -> n.id }) { i, n ->
             val held = drag.id == n.id
             // Expressive groups a list: round at its ends, nearly square between
-            val top = if (l.grouped && i > 0) 6.dp else l.card
-            val end = if (l.grouped && i < notes.lastIndex) 6.dp else l.card
+            val top = if (l.grouped && i > 0 && !held) 6.dp else l.card
+            val end = if (l.grouped && i < notes.lastIndex && !held) 6.dp else l.card
             with(shared) {
                 ItemRow(
                     store, n, page,
-                    Modifier.then(if (held) Modifier.zIndex(1f).graphicsLayer { translationY = drag.by; scaleX = 1.02f; scaleY = 1.02f } else Modifier.animateItem(placementSpec = spring(dampingRatio = 0.75f, stiffness = 380f)))
-                        .sharedBounds(rememberSharedContentState(n.id), visibility, boundsTransform = { _, _ -> spring(dampingRatio = 0.8f, stiffness = 380f) }, resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds),
-                    RoundedCornerShape(top, top, end, end), if (movable) drag else null,
+                    Modifier.then(if (held) Modifier.zIndex(1f).graphicsLayer { translationY = drag.by; scaleX = 1.02f; scaleY = 1.02f } else Modifier.animateItem(placementSpec = spring(dampingRatio = 0.75f, stiffness = 380f)).enter(entrance, i))
+                        .sharedBounds(rememberSharedContentState(n.id), visibility, boundsTransform = { _, _ -> spring(dampingRatio = 0.85f, stiffness = 900f) }, resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds),
+                    top, end, if (movable) drag else null,
                 ) { at -> menus.open = MenuSpec(at, itemMenu(store, n, page, { send -> picking = n to send }, { deleting = n }), n.name) }
             }
         }
         if (notes.isNotEmpty()) item(key = "hint") { Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) { Small(if (movable) "Double tap to edit, hold for more, drag the grip to reorder." else "Double tap to edit, hold for more.") } }
         if (notes.isEmpty() && (store.known || !store.loading)) item(key = "empty") {
-            Text(when { f.q.isNotEmpty() -> "Nothing matches."; page == Page.BIN -> "The bin is empty."; page == Page.ARCHIVE -> "Nothing archived here."; f.tag.isNotEmpty() -> "Nothing under this tag yet. Send a note to it."; f.scope == Scope.TASKS -> "Your list is empty. Type something below."; f.scope == Scope.DUE -> "Nothing has a date yet."; else -> "Nothing here." },
-                Modifier.fillMaxWidth().padding(28.dp), color = p.muted)
+            Blank(if (f.q.isNotEmpty() || page != Page.HOME) (if (page == Page.BIN) R.drawable.ic_l_trash_2 else R.drawable.ic_l_archive) else if (f.tag.isNotEmpty()) R.drawable.ic_l_tags else if (f.scope == Scope.DUE) R.drawable.ic_l_calendar_clock else R.drawable.ic_l_list_checks, when { f.q.isNotEmpty() -> "Nothing matches."; page == Page.BIN -> "The bin is empty."; page == Page.ARCHIVE -> "Nothing archived here."; f.tag.isNotEmpty() -> "Nothing under this tag yet. Send a note to it."; f.scope == Scope.TASKS -> "Your list is empty. Type something below."; f.scope == Scope.DUE -> "Nothing has a date yet."; else -> "Nothing here." })
         }
     }
 
@@ -184,23 +196,21 @@ fun ListPage(store: Store, page: Page, room: PaddingValues, shared: SharedTransi
     if (emptying) Confirm("Delete ${notes.size} item${if (notes.size == 1) "" else "s"} for good?", "Delete", { emptying = false }) { store.emptyBin() }
 }
 
-@Composable
-private fun SortMenu(sort: Sort, choose: (Sort) -> Unit) {
-    val menus = LocalMenus.current
-    var at by remember { mutableStateOf(Offset.Zero) }
-    Row(Modifier.onGloballyPositioned { at = it.positionInRoot() + Offset(0f, it.size.height.toFloat()) }.clip(RoundedCornerShape(10.dp)).clickable { menus.open = MenuSpec(at, Sort.entries.map { s -> MenuItem(s.label, on = s == sort) { choose(s) } }) }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(sort.label.substringBefore(" ("), style = MaterialTheme.typography.labelLarge, color = LocalPalette.current.muted); Icon(Icons.Filled.ArrowDropDown, "Change the order", tint = LocalPalette.current.muted)
-    }
-}
-
 /**
  * One item. A double tap or the pencil edits it, holding it (or the dots) opens the menu, the grip drags it. Its tags colour it: a bar down the left and a
  * soft wash.
  */
 @Composable
-private fun ItemRow(store: Store, n: Note, page: Page, modifier: Modifier, shape: RoundedCornerShape, drag: Drag?, onMenu: (Offset) -> Unit) {
+private fun ItemRow(store: Store, n: Note, page: Page, modifier: Modifier, topR: Dp, endR: Dp, drag: Drag?, onMenu: (Offset) -> Unit) {
     val p = LocalPalette.current
+    val l = LocalLook.current
     val source = remember { MutableInteractionSource() }
+    // Expressive: a pressed row lets go of its neighbours and rounds off
+    val pressed by source.collectIsPressedAsState()
+    val quick = spring<Dp>(dampingRatio = 0.6f, stiffness = 700f)
+    val top by animateDpAsState(if (l.expressive && pressed) l.card else topR, quick, label = "top")
+    val end by animateDpAsState(if (l.expressive && pressed) l.card else endR, quick, label = "end")
+    val shape = RoundedCornerShape(top.coerceAtLeast(0.dp), top.coerceAtLeast(0.dp), end.coerceAtLeast(0.dp), end.coerceAtLeast(0.dp))
     val haptic = LocalHapticFeedback.current
     val leaving = n.id in store.finishing
     val done = n.archived || leaving
@@ -214,7 +224,7 @@ private fun ItemRow(store: Store, n: Note, page: Page, modifier: Modifier, shape
     var corner by remember { mutableStateOf(Offset.Zero) }
     var dots by remember { mutableStateOf(Offset.Zero) }
     Row(
-        modifier.fillMaxWidth().onGloballyPositioned { corner = it.positionInRoot() }.follow(finger).squeeze(source, 0.98f).graphicsLayer { alpha = fade }.card(shape)
+        modifier.fillMaxWidth().onGloballyPositioned { corner = it.positionInRoot() }.follow(finger) { store.warm(n) }.squeeze(source, 0.98f).graphicsLayer { alpha = fade }.card(shape)
             .drawBehind {
                 if (colours.isEmpty()) return@drawBehind
                 drawRect(Brush.linearGradient(colours.map { it.copy(alpha = 0.20f) } + Color.Transparent, Offset.Zero, Offset(size.width * 0.78f, size.height)))
@@ -239,13 +249,14 @@ private fun ItemRow(store: Store, n: Note, page: Page, modifier: Modifier, shape
             Text(head, style = MaterialTheme.typography.titleMedium, textDecoration = strike, maxLines = if (own.isEmpty()) 3 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
             if (own.isNotEmpty() && text.isNotEmpty()) Text(if (md) firstLine(text, true) else text, style = MaterialTheme.typography.bodyMedium, color = p.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Meta(store, n, done, 3)
+            if (n.onList && n.percentDone > 0 && !done) Along(n.percentDone.toFloat(), Modifier.padding(top = 4.dp, end = 10.dp))
         }
         Column(Modifier.padding(end = 4.dp), horizontalAlignment = Alignment.End) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (n.pinned) Icon(Icons.Filled.Star, "Pinned", tint = p.accent, modifier = Modifier.size(16.dp))
+                if (n.pinned) if (l.expressive) Badge(MaterialShapes.Sunny, p.ex.pc, 26.dp) { Glyph(R.drawable.ic_l_pin, "Pinned", Modifier.size(13.dp), p.ex.onPc) } else Glyph(R.drawable.ic_l_pin, "Pinned", Modifier.size(15.dp), p.accent)
                 Icon(Icons.Filled.MoreVert, "More for ${n.name}", tint = p.muted, modifier = Modifier.onGloballyPositioned { dots = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f) }.clip(RoundedCornerShape(20.dp)).clickable { onMenu(dots) }.padding(8.dp).size(20.dp))
             }
-            Icon(Icons.Filled.Edit, "Edit ${n.name}", tint = p.muted, modifier = Modifier.clip(RoundedCornerShape(24.dp)).clickable { store.openNote(n.id) }.padding(9.dp).size(18.dp))
+            Box(Modifier.padding(bottom = 6.dp, end = 4.dp)) { IconKey(R.drawable.ic_l_pencil, "Edit ${n.name}", size = 38.dp, ink = if (l.expressive || l.glass) null else p.muted) { store.openNote(n.id) } }
         }
     }
 }
@@ -264,12 +275,20 @@ private fun Meta(store: Store, n: Note, done: Boolean, most: Int) {
     val p = LocalPalette.current
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         val small = MaterialTheme.typography.labelMedium
-        n.dueDate?.takeIf { n.onList }?.let { Text(dayLabel(it), style = small, color = if (!done && day(it)?.isBefore(LocalDate.now()) == true) p.bad else p.accent) }
+        val l = LocalLook.current
+        n.dueDate?.takeIf { n.onList }?.let {
+            val late = !done && day(it)?.isBefore(LocalDate.now()) == true
+            // the third colour family is for this: something to notice that is neither chosen nor a button
+            if (l.expressive) Row(Modifier.clip(RoundedCornerShape(100.dp)).background(if (late) p.bad.copy(alpha = 0.24f) else p.ex.tc).padding(horizontal = 9.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                val ink = if (late) p.bad else p.ex.onTc
+                Glyph(R.drawable.ic_l_calendar_clock, null, Modifier.size(12.dp), ink); Text(dayLabel(it), style = small, fontWeight = FontWeight.Bold, color = ink)
+            } else Text(dayLabel(it), style = small, color = if (late) p.bad else p.accent)
+        }
         Text(shortDay(n.createdAt), style = small, color = p.muted)
         if (n.onList && n.percentDone > 0) Text("${(n.percentDone * 100).roundToInt()}%", style = small, color = p.muted)
         for (t in n.tags.take(most)) {
             val c = hex(colorOf(store.tags, t))
-            Row(Modifier.clip(RoundedCornerShape(minOf(LocalLook.current.control, 10.dp))).background((c ?: p.fg).copy(alpha = if (c == null) 0.09f else 0.26f)).padding(horizontal = 7.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row((if (l.glass) Modifier.glassy(RoundedCornerShape(10.dp), strength = 0.6f) else Modifier.clip(RoundedCornerShape(if (l.expressive) 8.dp else minOf(l.control, 10.dp)))).background((c ?: p.fg).copy(alpha = if (c == null) 0.09f else 0.26f)).padding(horizontal = 7.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 store.tags.firstOrNull { it.title == t }?.emoji?.takeIf { it.isNotEmpty() }?.let { Emoji(store, it, 12.sp, 14.dp) }
                 Text(t.substringAfterLast('.'), style = small, color = p.fg, maxLines = 1)
             }
@@ -280,16 +299,16 @@ private fun Meta(store: Store, n: Note, done: Boolean, most: Int) {
 
 /** What can be done with an item: the web's menu, with the tags of a note added. */
 private fun itemMenu(store: Store, n: Note, page: Page, onTags: (Boolean) -> Unit, onDelete: () -> Unit): List<MenuItem> = if (page == Page.BIN) listOf(
-    MenuItem("Restore") { store.restore(n) }, MenuItem("Copy link") { store.copyLink(n) }, MenuItem("Delete forever", bad = true, group = true, run = onDelete),
+    MenuItem("Restore", icon = R.drawable.ic_l_undo_2) { store.restore(n) }, MenuItem("Copy link", icon = R.drawable.ic_l_link_2) { store.copyLink(n) }, MenuItem("Delete forever", bad = true, group = true, icon = R.drawable.ic_l_trash_2, run = onDelete),
 ) else listOfNotNull(
-    MenuItem("Edit") { store.openNote(n.id) },
-    MenuItem(if (n.pinned) "Unpin" else "Pin to the top") { store.pin(n) },
-    if (n.onList) MenuItem("Send to tags") { if (n.tags.isEmpty()) onTags(true) else store.setTags(n, n.tags, send = true) } else MenuItem("Send to tasks") { store.toTasks(n) },
-    MenuItem(if (n.tags.isEmpty()) "Add tags" else "Change tags") { onTags(false) },
-    MenuItem("Download", group = true) { store.download(n) },
-    MenuItem(if (n.archived) "Unarchive" else "Archive") { store.toggleDone(n) },
-    MenuItem("Copy link") { store.copyLink(n) },
-    MenuItem("Move to the bin", bad = true, group = true) { store.bin(n) },
+    MenuItem("Edit", icon = R.drawable.ic_l_pencil) { store.openNote(n.id) },
+    MenuItem(if (n.pinned) "Unpin" else "Pin to the top", icon = if (n.pinned) R.drawable.ic_l_pin_off else R.drawable.ic_l_pin) { store.pin(n) },
+    if (n.onList) MenuItem("Send to tags", icon = R.drawable.ic_l_tags) { if (n.tags.isEmpty()) onTags(true) else store.setTags(n, n.tags, send = true) } else MenuItem("Send to tasks", icon = R.drawable.ic_l_list_checks) { store.toTasks(n) },
+    MenuItem(if (n.tags.isEmpty()) "Add tags" else "Change tags", icon = R.drawable.ic_l_tags) { onTags(false) },
+    MenuItem("Download", group = true, icon = R.drawable.ic_l_download) { store.download(n) },
+    MenuItem(if (n.archived) "Unarchive" else "Archive", icon = if (n.archived) R.drawable.ic_l_rotate_ccw else if (n.onList) R.drawable.ic_l_circle_check else R.drawable.ic_l_archive) { store.toggleDone(n) },
+    MenuItem("Copy link", icon = R.drawable.ic_l_link_2) { store.copyLink(n) },
+    MenuItem("Move to the bin", bad = true, group = true, icon = R.drawable.ic_l_trash_2) { store.bin(n) },
 )
 
 /** the picker speaks midnight UTC; a day with no time is stored at local noon, as the web client does */
@@ -325,7 +344,11 @@ private fun TagTile(store: Store, t: Tag, label: String, on: Boolean, modifier: 
     val p = LocalPalette.current
     val l = LocalLook.current
     val colour = hex(t.color)
-    Row(modifier.height(52.dp).clip(RoundedCornerShape(minOf(l.card, 16.dp))).background(if (on) l.strong(p) else p.raised).drawBehind { if (colour != null && !on) drawRect(colour, size = Size(5.dp.toPx(), size.height)) }.clickable(onClick = onClick).padding(start = 14.dp),
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val r by animateDpAsState(if (l.expressive) (if (pressed) 10.dp else if (on) 26.dp else 18.dp) else minOf(l.card, 16.dp), spring(dampingRatio = 0.6f, stiffness = 800f), label = "tile")
+    val shape = RoundedCornerShape(r.coerceAtLeast(0.dp))
+    Row(modifier.height(52.dp).squeeze(source).then(if (l.glass) Modifier.glassy(shape, source, if (on) p.accent else null, 0.7f) else Modifier.clip(shape).background(if (on) l.strong(p) else if (l.expressive) p.ex.s2 else p.raised)).drawBehind { if (colour != null && !on) drawRect(colour, size = Size(5.dp.toPx(), size.height)) }.clickable(source, null, onClick = onClick).padding(start = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         val ink = if (on) l.strongInk(p) else p.fg
         if (t.emoji.isNotEmpty()) Emoji(store, t.emoji, 18.sp, 22.dp)
@@ -367,9 +390,10 @@ fun TagEditor(store: Store, t: TreeTag, onDismiss: () -> Unit) {
     val p = LocalPalette.current
     var tag by remember { mutableStateOf(t.tag) }
     var sure by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss, title = { Text("Tag: ${t.tag.title}") },
-        text = {
+    Ask(
+        onDismiss, "Tag: ${t.tag.title}",
+        confirm = { KButton("Save", strong = true, enabled = cleanTag(tag.title).isNotEmpty()) { store.saveTag(t.tag.title, tag.copy(title = cleanTag(tag.title)), onDismiss) } },
+        content = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 KField(tag.title, { tag = tag.copy(title = it) }, "Name")
                 Small("A dot makes a sub-tag: work.reports sits under work. Renaming a tag renames the tags under it too.")
@@ -384,7 +408,6 @@ fun TagEditor(store: Store, t: TreeTag, onDismiss: () -> Unit) {
                 TextButton(onClick = { sure = true }) { Text("Delete tag", color = p.bad) }
             }
         },
-        confirmButton = { KButton("Save", strong = true, enabled = cleanTag(tag.title).isNotEmpty()) { store.saveTag(t.tag.title, tag.copy(title = cleanTag(tag.title)), onDismiss) } }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
     if (sure) Confirm(if (t.implied) "Remove “${t.tag.title}” and every tag under it from all their notes?" else "Remove the tag “${t.tag.title}” from all its notes? Tags under it stay.", "Remove", { sure = false }) { store.deleteTag(t.tag.title, t.implied, onDismiss) }
 }

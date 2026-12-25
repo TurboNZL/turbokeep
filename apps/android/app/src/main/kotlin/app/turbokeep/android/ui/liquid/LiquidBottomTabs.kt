@@ -18,6 +18,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -30,7 +31,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.LayoutDirection
@@ -95,17 +98,33 @@ fun LiquidBottomTabs(
         var currentIndex by remember(selectedTabIndex) {
             mutableIntStateOf(selectedTabIndex())
         }
-        val dampedDragAnimation = remember(animationScope) {
+        // TurboKeep: the whole bar takes the finger, not only the lens. Down on another tab, the lens springs to the finger and follows it; down on the lens, it is
+        // held where it was taken. `finger`: where along the tabs, `held`: how far the middle of the lens is from it, `wanted`: where the lens is going.
+        val haptic = LocalHapticFeedback.current
+        val track = remember { object { var finger = 0f; var held = 0f; var wanted = selectedTabIndex().toFloat() } }
+        fun aim(): Float {
+            val to = (track.finger + track.held).fastCoerceIn(0f, (tabsCount - 1).toFloat())
+            if (to.fastRoundToInt() != track.wanted.fastRoundToInt()) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+            track.wanted = to
+            return to
+        }
+        val dampedDragAnimation = remember(animationScope, tabWidth) {
             DampedDragAnimation(
                 animationScope = animationScope,
-                initialValue = selectedTabIndex().toFloat(),
+                initialValue = currentIndex.toFloat(),
                 valueRange = 0f..(tabsCount - 1).toFloat(),
                 visibilityThreshold = 0.001f,
                 initialScale = 1f,
                 pressedScale = 78f / 56f,
-                onDragStarted = {},
+                onDragStarted = { at ->
+                    val x = (at.x - with(density) { 4f.dp.toPx() }) / tabWidth
+                    track.finger = (if (isLtr) x else tabsCount - x) - 0.5f
+                    track.held = (value - track.finger).let { if (abs(it) <= 0.5f) it else 0f }
+                    track.wanted = value
+                    updateValue(aim())
+                },
                 onDragStopped = {
-                    val targetIndex = targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
+                    val targetIndex = track.wanted.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
                     currentIndex = targetIndex
                     animateToValue(targetIndex.toFloat())
                     animationScope.launch {
@@ -116,10 +135,10 @@ fun LiquidBottomTabs(
                     }
                 },
                 onDrag = { _, dragAmount ->
-                    updateValue(
-                        (targetValue + dragAmount.x / tabWidth * if (isLtr) 1f else -1f)
-                            .fastCoerceIn(0f, (tabsCount - 1).toFloat())
-                    )
+                    if (dragAmount.x != 0f) {
+                        track.finger += dragAmount.x / tabWidth * if (isLtr) 1f else -1f
+                        updateValue(aim())
+                    }
                     animationScope.launch {
                         offsetAnimation.snapTo(offsetAnimation.value + dragAmount.x)
                     }
@@ -141,7 +160,7 @@ fun LiquidBottomTabs(
                 }
         }
 
-        val interactiveHighlight = remember(animationScope) {
+        val interactiveHighlight = remember(dampedDragAnimation) {
             InteractiveHighlight(
                 animationScope = animationScope,
                 position = { size, offset ->
@@ -232,8 +251,6 @@ fun LiquidBottomTabs(
                         if (isLtr) dampedDragAnimation.value * tabWidth + panelOffset
                         else size.width - (dampedDragAnimation.value + 1f) * tabWidth + panelOffset
                 }
-                .then(interactiveHighlight.gestureModifier)
-                .then(dampedDragAnimation.modifier)
                 .drawBackdrop(
                     backdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop),
                     shape = { Capsule() },
@@ -280,5 +297,8 @@ fun LiquidBottomTabs(
                 .height(56f.dp)
                 .fillMaxWidth(1f / tabsCount)
         )
+
+        // over everything: takes every touch on the bar (the tabs underneath still answer to TalkBack)
+        key(dampedDragAnimation) { Box(Modifier.matchParentSize().then(interactiveHighlight.gestureModifier).then(dampedDragAnimation.modifier)) }
     }
 }

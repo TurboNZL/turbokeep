@@ -103,6 +103,8 @@ class Store(private val app: Application) : AndroidViewModel(app) {
     private var noticeJob: Job? = null
     private var widgetJob: Job? = null
     private var listJob: Job? = null
+    private var wholeJob: Job? = null
+    private val whole = Whole({ File(app.filesDir, "whole") })
 
     init {
         AppUpdater.listener = { s -> viewModelScope.launch { update = s } }
@@ -178,7 +180,7 @@ class Store(private val app: Application) : AndroidViewModel(app) {
         prefs.token = ""; api = null; connected = false; open = null; connectError = null; page = Page.HOME
         forgetLists(); TasksWidgetProvider.refreshAll(app)
     }
-    private fun forgetLists() { lists.clear(); loaded.clear(); filters.clear(); tags = emptyList(); archivedTags = emptyList(); emoji.clear(); dir.deleteRecursively() }
+    private fun forgetLists() { lists.clear(); loaded.clear(); filters.clear(); tags = emptyList(); archivedTags = emptyList(); emoji.clear(); dir.deleteRecursively(); wholeJob?.cancel(); whole.forget() }
 
     // ---- lists ----
     private val dir get() = File(app.filesDir, "lists")
@@ -219,11 +221,27 @@ class Store(private val app: Application) : AndroidViewModel(app) {
             loading = true
             try {
                 keep(f, a.notes(f.query(tasksInTags.on(f.page)))); loaded[key(f)] = true; error = null
+                fetchAhead(a, raw(f))
                 refreshTags(a)
                 elsewhere = if (f.q.isEmpty()) emptyMap() else listOf(Page.HOME, Page.ARCHIVE, Page.BIN).filter { it != f.page }.associateWith { a.notes(Filter(it, Scope.ALL, q = f.q).query(true)).size }.filterValues { it > 0 }
             } catch (e: CancellationException) { throw e } catch (e: ApiError) { if (e.status == 401) signedOut() else error = e.message } catch (e: Exception) { error = e.message ?: "Could not load" } finally { loading = false }
         }
     }
+    /** the rest of the long notes of a list, a few at a time behind the scenes: they are here before you open one */
+    private fun fetchAhead(a: Api, list: List<Note>) {
+        wholeJob?.cancel()
+        wholeJob = viewModelScope.launch(Dispatchers.IO) {
+            val todo = java.util.concurrent.ConcurrentLinkedQueue(list.filter { it.cut }.take(120))
+            repeat(3) { launch { while (true) { val n = todo.poll() ?: break; if (whole.of(n) == null) try { whole.keep(a.note(n.id)) } catch (e: CancellationException) { throw e } catch (e: Exception) { if ((e as? ApiError)?.status != 404) break } } } }
+        }
+    }
+    /** a finger is on a note: whatever comes next, its text will be here */
+    fun warm(n: Note) {
+        val a = api ?: return
+        if (n.cut) viewModelScope.launch(Dispatchers.IO) { if (whole.of(n) == null) try { whole.keep(a.note(n.id)) } catch (e: CancellationException) { throw e } catch (e: Exception) { } }
+    }
+    /** which page last came up row by row */
+    val entrance = Entrance()
     private suspend fun refreshTags(a: Api) {
         tags = a.tags(withTasks = tasksInTags.on(Page.HOME))
         write("tags") { JSONArray(tags.map { JSONObject().put("t", it.title).put("e", it.emoji).put("c", it.color).put("n", it.count).put("k", it.keepTasks).put("r", it.retired) }).toString() }
@@ -249,6 +267,7 @@ class Store(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val saved = a.update(n.id, patch)
+                withContext(Dispatchers.IO) { whole.keep(saved) }
                 place(saved)
                 open?.takeIf { it.id == n.id }?.let { o -> o.note?.let { o.note = saved.copy(title = it.title, text = it.text, noteType = it.noteType, autoTitle = it.autoTitle) } }
                 if (patch.has("tags") || patch.has("archived") || patch.has("trashed") || patch.has("onList")) refreshTags(a)
@@ -358,16 +377,30 @@ class Store(private val app: Application) : AndroidViewModel(app) {
         close()
         val a = api ?: return
         val o = Open(id, pickTags)
-        o.note = notes.firstOrNull { it.id == id } ?: lists.values.firstNotNullOfOrNull { l -> l.firstOrNull { it.id == id } }
+        val listed = notes.firstOrNull { it.id == id } ?: lists.values.firstNotNullOfOrNull { l -> l.firstOrNull { it.id == id } }
+        // the whole note is nearly always here already: open it ready to type in, and look on the server afterwards whether it has moved on
+        val here = listed?.let(whole::of)
+        o.note = here ?: listed
+        if (here != null) o.saver = saverFor(o, a, here)
         open = o
         viewModelScope.launch {
-            try { val full = a.note(id); o.note = full; o.saver = saverFor(o, a, full) }
-            catch (e: CancellationException) { throw e } catch (e: Exception) { say(if (e is ApiError && e.status == 404) "That note no longer exists" else e.message ?: "Could not open that"); if (open === o) open = null }
+            val from = o.saver?.base
+            try {
+                val full = a.note(id)
+                withContext(Dispatchers.IO) { whole.keep(full) }
+                if (from == null) { o.note = full; o.saver = saverFor(o, a, full) }
+                else if (full.updatedAt != from && o.saver?.follow(from, full.updatedAt) == true) { o.note = full; place(full) }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                val gone = e is ApiError && e.status == 404
+                if (e is ApiError && e.status == 401) signedOut()
+                // out of reach is no reason to close a note that is all here: what you type is sent when the server is back
+                else if (gone || here == null) { say(if (gone) "That note no longer exists" else e.message ?: "Could not open that"); if (open === o) open = null }
+            }
         }
     }
     private fun saverFor(o: Open, a: Api, full: Note) = Saver(viewModelScope, full.updatedAt, { patch, base -> a.update(o.id, patch, base) }, { status, saved, theirs ->
         o.status = status; o.theirs = theirs
-        if (saved != null) { if (o.saver?.dirty == false) o.note = saved; place(saved); changed() }
+        if (saved != null) { viewModelScope.launch(Dispatchers.IO) { whole.keep(saved) }; if (o.saver?.dirty == false) o.note = saved; place(saved); changed() }
         if (status == Save.GONE) { say("That note was deleted on another device"); drop(o.id); if (open === o) open = null }
     })
 

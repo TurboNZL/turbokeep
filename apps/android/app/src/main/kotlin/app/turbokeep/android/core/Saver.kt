@@ -12,11 +12,13 @@ enum class Save(val label: String) { SAVED("Saved"), DIRTY("Typing…"), SAVING(
 /** One open note. [send] is the server's update; [report] gets every change of state, the saved note, and on a conflict the server's note. */
 class Saver(
     private val scope: CoroutineScope,
-    private var base: String,
+    base: String,
     private val send: suspend (patch: JSONObject, base: String?) -> Note,
     private val report: (Save, saved: Note?, theirs: Note?) -> Unit,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
+    /** the `updatedAt` of the text this started from */
+    var base = base; private set
     private var pending: JSONObject? = null
     private var firstTyped = 0L
     private var timer: Job? = null
@@ -24,6 +26,13 @@ class Saver(
     private var theirs: Note? = null
 
     val dirty get() = pending != null
+
+    /** The server turned out to have a newer text than [from]: go on from that one, unless something was typed or saved meanwhile. */
+    fun follow(from: String, newer: String): Boolean {
+        if (pending != null || sending || theirs != null || base != from) return false
+        base = newer
+        return true
+    }
 
     fun typed(field: String, value: Any) {
         if (pending == null) firstTyped = now()

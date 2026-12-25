@@ -63,6 +63,7 @@ dependencies {
     implementation("org.jetbrains.compose.material3:material3:1.13.0")
     implementation("androidx.compose.material:material-icons-core:1.7.8")
     // Liquid Glass: refraction, highlights and shadows as Apple draws them (Apache 2.0)
+    implementation("androidx.graphics:graphics-shapes:1.1.0") // material3 brings it; named here for the shapes that turn into each other
     implementation("io.github.kyant0:backdrop:2.0.2")
     implementation("io.github.kyant0:shapes:1.2.1")
     implementation("androidx.activity:activity-compose:1.11.0")

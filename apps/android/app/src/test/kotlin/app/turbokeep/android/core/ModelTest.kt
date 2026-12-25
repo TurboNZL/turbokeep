@@ -87,4 +87,38 @@ class ModelTest {
         assertEquals("abcd" to "v9", sent.last())
         assertEquals(Save.SAVED, states.last())
     }
+
+    @Test fun `the saver follows a newer text only while nothing was typed`() = runTest {
+        val bases = mutableListOf<String?>()
+        val saver = Saver(this, "v1", { _, base -> bases += base; Note("a", updatedAt = "v5") }, { _, _, _ -> }, { testScheduler.currentTime })
+        assertEquals(true, saver.follow("v1", "v2"))
+        assertEquals(false, saver.follow("v1", "v3")) // an answer from before the last one
+        saver.typed("title", "x")
+        assertEquals(false, saver.follow("v2", "v4"))
+        advanceUntilIdle()
+        assertEquals(listOf<String?>("v2"), bases)
+        assertEquals("v5", saver.base)
+    }
+
+    @Test fun `whole notes are kept on the phone and only used for the same text`() {
+        val dir = java.nio.file.Files.createTempDirectory("whole").toFile()
+        val long = Note("a-1", text = "x".repeat(900), updatedAt = "v1"); val listed = long.copy(text = long.text.take(EXCERPT), pinned = true)
+        val whole = Whole({ dir }, most = 2)
+        assertEquals(null, whole.of(listed))
+        whole.keep(long)
+        assertEquals(900, Whole({ dir }).of(listed)?.text?.length) // from the disk, with the list's own pin
+        assertEquals(true, whole.of(listed)?.pinned)
+        assertEquals(null, whole.of(listed.copy(updatedAt = "v2")))
+        assertEquals("short", whole.of(Note("b", text = "short"))?.text)
+        for (i in 2..5) whole.keep(long.copy(id = "a-$i"))
+        assertEquals(2, dir.listFiles()!!.size)
+        whole.forget(); assertEquals(null, whole.of(listed))
+    }
+
+    @Test fun `every order can be turned round`() {
+        val l = listOf(Note("b", "b", dueDate = "2026-02-01", updatedAt = "3"), Note("a", "a", updatedAt = "2"), Note("c", "c", dueDate = "2026-05-01", updatedAt = "1"), Note("z", "z", pinned = true, updatedAt = "0"))
+        fun t(s: Sort) = Filter().order(l, s).joinToString("") { it.id }
+        assertEquals(listOf("zabc", "zcba", "zbca", "zcba", "zcab"), listOf(Sort.TITLE, Sort.TITLE_BACK, Sort.DUE, Sort.DUE_LAST, Sort.STALE).map(::t))
+        for (s in Sort.entries) assertEquals(true, SortBy.of(s).let { it.first == s || it.other == s })
+    }
 }

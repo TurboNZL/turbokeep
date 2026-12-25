@@ -10,9 +10,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
@@ -23,9 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.vectorResource
@@ -129,7 +125,7 @@ private fun Appearance(store: Store) {
     }
     Section("Order of the pages") {
         PageOrder(store)
-        Small("Drag to change. The first one is where Back takes you.")
+        Small("Hold a page, then drag it. The first one is where Back takes you.")
     }
 }
 
@@ -174,8 +170,9 @@ private fun PageOrder(store: Store) {
             val mine = held == page
             Row(Modifier.fillMaxWidth().height(high).zIndex(if (mine) 1f else 0f).graphicsLayer { translationY = if (mine) i * step + by else rest; if (mine) { scaleX = 1.02f; scaleY = 1.02f } }.padding(vertical = 3.dp).clip(RoundedCornerShape(minOf(l.card, 14.dp))).background(if (mine) p.raised else p.fg.copy(alpha = 0.06f))
                 .pointerInput(page) {
-                    detectDragGesturesAfterDown({ held = page; by = 0f; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, { held = null }) { dy ->
-                        by += dy
+                    // only after holding it: a finger that scrolls past must not move anything
+                    detectDragGesturesAfterLongPress(onDragStart = { held = page; by = 0f; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, onDragEnd = { held = null }, onDragCancel = { held = null }) { change, d ->
+                        change.consume(); by += d.y
                         val at = store.pages.indexOf(page)
                         val to = ((at * step + by) / step).roundToInt().coerceIn(store.pages.indices)
                         if (to != at) { store.movePage(page, to - at); by -= (to - at) * step }
@@ -187,12 +184,6 @@ private fun PageOrder(store: Store) {
     }
 }
 
-private suspend fun PointerInputScope.detectDragGesturesAfterDown(start: () -> Unit, end: () -> Unit, move: (Float) -> Unit) = awaitEachGesture {
-    val down = awaitFirstDown(requireUnconsumed = false)
-    down.consume(); start()
-    try { drag(down.id) { move(it.positionChange().y); it.consume() } } finally { end() }
-}
-
 @Composable
 private fun Items(store: Store) {
     var rows by remember { mutableStateOf<List<Api.TagCounts>?>(null) }
@@ -201,7 +192,7 @@ private fun Items(store: Store) {
     Section("Editor") { Toggle("Monospace font for descriptions", store.monoNotes) { store.chooseMono(it) } }
     Section("Tasks in tags") {
         Small("By default a tag lists only the notes you sent to it, not the tasks that carry it. Choose where those tasks also show under the tag.")
-        for (t in TasksInTags.entries) Row(Modifier.fillMaxWidth().clickable { store.chooseTasksInTags(t) }, verticalAlignment = Alignment.CenterVertically) { RadioButton(store.tasksInTags == t, { store.chooseTasksInTags(t) }); Text(t.label, style = MaterialTheme.typography.bodyMedium) }
+        Choices(TasksInTags.entries, store.tasksInTags, { it.label }) { store.chooseTasksInTags(it) }
     }
     Section("Tags") {
         Small("Every tag, wherever its notes are. Tap one to change its name, emoji or colour, or to delete it. A tag with nothing under it goes by itself.")
@@ -295,7 +286,9 @@ private fun ThisApp(store: Store) {
     Section("App") {
         Text("Version ${BuildConfig.VERSION_NAME}")
         when (u.status) {
-            "checking" -> Small("Looking for a new version…"); "downloading" -> Small("Downloading ${u.version} ${u.percent ?: 0}%"); "ready" -> Text("Version ${u.version} is downloaded and ready to install.")
+            "checking" -> Small("Looking for a new version…")
+            "downloading" -> { Small("Downloading ${u.version} ${u.percent ?: 0}%"); Along((u.percent ?: 0) / 100f) }
+            "ready" -> Text("Version ${u.version} is downloaded and ready to install.")
             "none" -> Small(u.message ?: "You have the newest version."); "error" -> Small("Could not check: ${u.message}", LocalPalette.current.bad)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

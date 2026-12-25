@@ -19,7 +19,7 @@ class Look(
     val cardFill: Palette.() -> Color, val cardLine: Palette.() -> Color? = { null },
     val tonal: Palette.() -> Color, val tonalLine: Palette.() -> Color? = { null },
     val strong: Palette.() -> Color = { accent }, val strongInk: Palette.() -> Color = { accentInk }, val strongLine: Palette.() -> Color? = { null },
-    val menu: Dp, val menuFill: Palette.() -> Color, val menuLine: Palette.() -> Color? = { null },
+    val menu: Dp, val field: Dp = minOf(card, 16.dp), val menuFill: Palette.() -> Color, val menuLine: Palette.() -> Color? = { null },
     val barFill: Palette.() -> Color, val tabInk: Palette.() -> Color = { fg },
     val tickFill: Palette.() -> Color = { accent }, val tickInk: Palette.() -> Color = { accentInk },
 )
@@ -28,10 +28,10 @@ private fun Color.at(a: Float, over: Color) = copy(alpha = a).compositeOver(over
 private val PILL = 100.dp
 
 val LOOKS = listOf(
-    Look("liquid", "Liquid Glass", "Geist.ttf", 22.dp, PILL, 28.dp, 7.dp, 8.dp, 28.sp, FontWeight.Bold, Tab.PILL, glass = true,
-        cardFill = { surface.copy(alpha = 0.72f) }, tonal = { fg.copy(alpha = 0.10f) }, menu = 24.dp, menuFill = { surface }, barFill = { surface }),
-    Look("expressive", "Expressive", "", 24.dp, PILL, 28.dp, 12.dp, 3.dp, 30.sp, FontWeight.ExtraBold, Tab.PILL, grouped = true,
-        cardFill = { ex.s1 }, tonal = { ex.sc }, menu = 24.dp, menuFill = { ex.s3 }, barFill = { ex.s2 }, tabInk = { ex.onSc }),
+    Look("liquid", "Liquid Glass", "Geist.ttf", 24.dp, PILL, 28.dp, 7.dp, 8.dp, 28.sp, FontWeight.Bold, Tab.PILL, glass = true,
+        cardFill = { surface.copy(alpha = if (dark) 0.46f else 0.62f) }, tonal = { fg.copy(alpha = 0.10f) }, menu = 24.dp, field = 16.dp, menuFill = { surface }, barFill = { surface }),
+    Look("expressive", "Expressive", "", 28.dp, PILL, 28.dp, 6.dp, 3.dp, 34.sp, FontWeight.ExtraBold, Tab.PILL, grouped = true,
+        cardFill = { ex.s1 }, tonal = { ex.sc }, menu = 24.dp, field = 24.dp, menuFill = { ex.s3 }, barFill = { ex.s2 }, tabInk = { ex.onSc }),
     Look("groove", "Groove", "sans-serif-light", 0.dp, 0.dp, 0.dp, 0.dp, 6.dp, 42.sp, FontWeight.Light, Tab.TEXT, widgets = "zune",
         cardFill = { raised.copy(alpha = 0.55f) }, tonal = { Color.Transparent }, tonalLine = { fg.copy(alpha = 0.7f) }, strongLine = { accent }, menu = 0.dp, menuFill = { surface }, menuLine = { fg.copy(alpha = 0.3f) }, barFill = { surface }, tabInk = { accent }),
     Look("jam", "Jam", "AlbertSans.ttf", 8.dp, PILL, 12.dp, 4.dp, 6.dp, 30.sp, FontWeight.ExtraBold, Tab.TEXT, widgets = "spotify",
