@@ -140,7 +140,7 @@ class Goo(private val from: Rect, var panel: Rect, private val corner: Float, pr
     private fun outline() {
         path.rewind()
         if (soft < 0.5f) {
-            for (b in arrayOf(body, menu)) if (b.hx > 0.5f && b.hy > 0.5f) path.addRoundRect(androidx.compose.ui.geometry.RoundRect(b.cx - b.hx, b.cy - b.hy, b.cx + b.hx, b.cy + b.hy, b.r, b.r))
+            for (b in arrayOf(body, menu)) if ((b === body || open.x > 0.02f) && b.hx > 0.5f && b.hy > 0.5f) path.addRoundRect(androidx.compose.ui.geometry.RoundRect(b.cx - b.hx, b.cy - b.hy, b.cx + b.hx, b.cy + b.hy, b.r, b.r))
             return
         }
         many = 0

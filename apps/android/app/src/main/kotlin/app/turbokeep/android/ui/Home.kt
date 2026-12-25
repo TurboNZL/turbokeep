@@ -4,6 +4,7 @@
 package app.turbokeep.android.ui
 
 import kotlin.math.abs
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.LocalDensity
@@ -14,7 +15,8 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -293,14 +295,16 @@ private fun Swiping(store: Store, n: Note, page: Page, shape: RoundedCornerShape
     val p = LocalPalette.current
     val l = LocalLook.current
     val haptic = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
     val right = if (page == Page.BIN) Swipe.NONE else store.swipeRight
     val left = if (page == Page.BIN) Swipe.NONE else store.swipeLeft
-    val x = remember { Animatable(0f) }
+    // moved by the finger itself, not by a coroutine: a quick swipe ended before its last moves had arrived, and was taken for a short one
+    var x by remember { mutableFloatStateOf(0f) }
+    var settling by remember { mutableStateOf<Job?>(null) }
+    suspend fun slide(to: Float, spec: AnimationSpec<Float>) = animate(x, to, animationSpec = spec) { v, _ -> x = v }
     var wide by remember { mutableIntStateOf(1) }
     val far = with(LocalDensity.current) { 84.dp.toPx() }
-    val side by remember { derivedStateOf { if (x.value > 0.5f) 1 else if (x.value < -0.5f) -1 else 0 } }
-    val armed by remember { derivedStateOf { abs(x.value) > far } }
+    val side by remember { derivedStateOf { if (x > 0.5f) 1 else if (x < -0.5f) -1 else 0 } }
+    val armed by remember { derivedStateOf { abs(x) > far } }
     LaunchedEffect(armed) { if (side != 0) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick) }
     Box(modifier.fillMaxWidth().onSizeChanged { wide = it.width }) {
         val s = if (side > 0) right else left
@@ -310,19 +314,20 @@ private fun Swiping(store: Store, n: Note, page: Page, shape: RoundedCornerShape
             val on by animateFloatAsState(if (armed) 1f else 0f, spring(dampingRatio = 0.5f, stiffness = 500f), label = "armed")
             Box(Modifier.matchParentSize().clip(shape).background(ink.copy(alpha = 0.10f + 0.14f * on.coerceIn(0f, 1f))).padding(horizontal = 16.dp), contentAlignment = if (side > 0) Alignment.CenterStart else Alignment.CenterEnd) {
                 val face = when { l.expressive -> Modifier.morph(MaterialShapes.Circle, MaterialShapes.Cookie9Sided, ink, { 80f * on }) { on }; l.glass -> Modifier.glassy(RoundedCornerShape(100.dp), wash = ink.copy(alpha = 0.25f + 0.6f * on.coerceIn(0f, 1f))); else -> Modifier.clip(RoundedCornerShape(minOf(l.control, 22.dp))).background(ink.copy(alpha = on.coerceIn(0f, 1f))) }
-                Box(Modifier.size(44.dp).graphicsLayer { val g = (abs(x.value) / far).coerceIn(0f, 1f) * (0.86f + 0.14f * on); scaleX = g; scaleY = g }.then(face), contentAlignment = Alignment.Center) { Glyph(icon, null, Modifier.size(21.dp), if (on > 0.5f || l.expressive) (if (s == Swipe.BIN) Color.White else p.accentInk) else ink) }
+                Box(Modifier.size(44.dp).graphicsLayer { val g = (abs(x) / far).coerceIn(0f, 1f) * (0.86f + 0.14f * on); scaleX = g; scaleY = g }.then(face), contentAlignment = Alignment.Center) { Glyph(icon, null, Modifier.size(21.dp), if (on > 0.5f || l.expressive) (if (s == Swipe.BIN) Color.White else p.accentInk) else ink) }
             }
         }
-        Box(Modifier.graphicsLayer { translationX = x.value }.draggable(
-            rememberDraggableState { d -> scope.launch { val to = x.value + d; x.snapTo(if ((to > 0 && right == Swipe.NONE) || (to < 0 && left == Swipe.NONE)) to * 0.25f else to) } },
+        Box(Modifier.graphicsLayer { translationX = x }.draggable(
+            rememberDraggableState { d -> val to = x + d; x = if ((to > 0 && right == Swipe.NONE) || (to < 0 && left == Swipe.NONE)) to * 0.25f else to },
             Orientation.Horizontal, enabled = right != Swipe.NONE || left != Swipe.NONE,
-            onDragStopped = { v ->
-                val go = if (x.value > 0) right else left
-                val flung = abs(v) > far * 14 && v * x.value > 0 && abs(x.value) > far * 0.4f
-                if (go == Swipe.NONE || !(abs(x.value) > far || flung)) x.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = 500f))
-                else if (go == Swipe.BIN) { x.animateTo(wide * if (x.value > 0) 1f else -1f, tween(170)); act(go); delay(500); x.snapTo(0f) }
-                else { act(go); x.animateTo(0f, spring(dampingRatio = 0.62f, stiffness = 420f)) }
-            })) { content() }
+            onDragStarted = { settling?.cancel() },
+            onDragStopped = { v -> settling = launch {
+                val go = if (x > 0) right else left
+                val flung = abs(v) > far * 14 && v * x > 0 && abs(x) > far * 0.4f
+                if (go == Swipe.NONE || !(abs(x) > far || flung)) slide(0f, spring(dampingRatio = 0.7f, stiffness = 500f))
+                else if (go == Swipe.BIN) { slide(wide * if (x > 0) 1f else -1f, tween(170)); act(go); delay(500); x = 0f }
+                else { act(go); slide(0f, spring(dampingRatio = 0.62f, stiffness = 420f)) }
+            } })) { content() }
     }
 }
 
