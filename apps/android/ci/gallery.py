@@ -15,7 +15,20 @@ for palette in ("purple", "purple-light"):
             name = f"{palette}-{cover}-{kit}"; shot(name)
             adb("shell", "uiautomator", "dump", "/sdcard/u.xml")
             n = next(n for n in ET.fromstring(adb("exec-out", "cat", "/sdcard/u.xml")).iter("node") if "Change the order" in n.get("content-desc", "") or n.get("text") == "My order")
-            a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds"))); adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2)); time.sleep(3); shot(name + "-menu")
+            a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds"))); adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2)); time.sleep(9); shot(name + "-menu")
+def node(text):
+    adb("shell", "uiautomator", "dump", "/sdcard/u.xml")
+    n = next(n for n in ET.fromstring(adb("exec-out", "cat", "/sdcard/u.xml")).iter("node") if n.get("text") == text)
+    a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds"))); return (a + c) // 2, (b + d) // 2
+def hold(text, name, dx=0):
+    x, y = node(text)
+    adb("shell", "input", "motionevent", "DOWN", str(x), str(y))
+    if dx:
+        for i in range(1, 6): adb("shell", "input", "motionevent", "MOVE", str(x + dx * i // 5), str(y))
+    time.sleep(2.5); shot(name); adb("shell", "input", "motionevent", "CANCEL", str(x), str(y)); time.sleep(1.5)
+for kit in ("before", "after"):
+    start(kit, "--es", "cover", "dark"); hold("Shuffle", f"held-{kit}", 90)
+    start(kit, "--es", "style", "expressive"); shot(f"expressive-{kit}"); hold("Albums", f"expressive-held-{kit}")
 for turn in range(3):
     for kit in ("before", "after"):
         app = start(kit, "--es", "cover", "bright", "--es", "list", "1")

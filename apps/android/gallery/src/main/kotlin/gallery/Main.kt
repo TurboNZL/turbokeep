@@ -34,7 +34,7 @@ class Main : ComponentActivity() {
         super.onCreate(b); enableEdgeToEdge()
         val what = intent.getStringExtra("cover") ?: "lights"; val list = intent.hasExtra("list")
         val palettes = readPalettes(assets.open("palettes.json").bufferedReader().use { it.readText() })
-        setContent { KitTheme("liquid", intent.getStringExtra("palette") ?: "purple", false, palettes) {
+        setContent { KitTheme(intent.getStringExtra("style") ?: "liquid", intent.getStringExtra("palette") ?: "purple", false, palettes) {
             val p = LocalPalette.current
             val behind = rememberLayerBackdrop(); val menus = remember { Menus() }; val layers = remember { Layers() }
             var spot by remember { mutableIntStateOf(0) }
