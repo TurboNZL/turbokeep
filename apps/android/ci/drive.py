@@ -231,7 +231,7 @@ tap("Back", exact=True)
 x, y = find("Buy milk", exact=True)
 adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "900")
 time.sleep(1.5)
-check("holding an item opens its menu", on_screen("Move to the bin"))
+check("holding an item opens its menu", any(on_screen("Move to the bin") for _ in range(4)))  # a slow emulator is still fading the last rows in
 shot("4-hold-menu")
 film("film-shut", 20, 1500)
 
@@ -249,6 +249,16 @@ back()
 check("Back closes the menu and nothing else", not on_screen("Move to the bin") and on_screen("Buy milk"))
 film("film-order", *find("Change the order", exact=True))
 shot("4-order-menu")
+back()
+at = find("Change the order", exact=True)
+def press(p): adb("shell", "input", "tap", str(p[0]), str(p[1])); time.sleep(1.5)
+press(at); check("the order menu opens", on_screen("Title"))
+press(at); check("a tap where the button was closes the menu", not on_screen("Title"))
+adb("shell", "settings", "put", "global", "animator_duration_scale", "0"); time.sleep(1)
+press(at); check("with motion switched off the menu opens", on_screen("Title")); shot("4-order-still")
+press(at); check("and closes", not on_screen("Title") and on_screen("Change the order"))
+adb("shell", "settings", "put", "global", "animator_duration_scale", "1"); time.sleep(1)
+press(at)
 tap("Title", exact=True)
 order = lambda: [t for _, t in sorted((find(t, exact=True)[1], t) for t in ("Paint the fence", "Ring the dentist"))]
 check("sorted by title, A to Z", order() == ["Paint the fence", "Ring the dentist"])
@@ -303,6 +313,7 @@ check("Show all makes the tags a screen of their own", on_screen("Back") and not
 tap("Back", exact=True, wait=3)
 check("and Back leaves it", not on_screen("Back") and on_screen("Buy milk"))
 tap("Tags", exact=True)
+find("– reports"); time.sleep(2)  # the sheet has to have come to rest, or the swipe starts where it was
 y = find("– reports")[1]
 adb("shell", "input", "swipe", "540", str(y), "540", str(y - 900), "500")
 time.sleep(3)
