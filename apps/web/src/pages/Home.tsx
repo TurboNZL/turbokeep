@@ -1,20 +1,19 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Emoji } from '../lib/emoji.tsx';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowDownUp, Pencil, Plus, X } from 'lucide-react';
+import { Pencil, Plus, X } from 'lucide-react';
 import { api, type Note, type TagInfo } from '../lib/api.ts';
 import { useStore } from '../lib/store.ts';
 import { cn } from '../lib/cn.ts';
-import { SORTS, canReorder, dueSoon, filterFromSearch, homeLink, hasTag, matchesFilter, positionBetween, sortKey, sortNotes, tasksInTags, viewParams, type HomeFilter } from '../lib/views.ts';
+import { canReorder, dueSoon, filterFromSearch, homeLink, hasTag, matchesFilter, positionBetween, sortKey, sortNotes, tasksInTags, viewParams, type HomeFilter } from '../lib/views.ts';
 import { excerpt, pokeWidgets } from '../lib/actions.ts';
 import { notesKey, takeNotes } from '../lib/prefetch.ts';
 import { cacheLevel, recall, remember, rememberNote } from '../lib/cache.ts';
 import { markFresh } from '../lib/fresh.ts';
 import { SIZE_LIMITS } from '../lib/settings.ts';
 import { Divider } from '../components/Divider.tsx';
-import type { SortId } from '../lib/settings.ts';
 import { useItemUi } from '../lib/useItemUi.tsx';
-import { Select } from '../components/Select.tsx';
+import { SortControl } from '../components/SortControl.tsx';
 import { TagDialog } from '../components/TagDialog.tsx';
 import { NoteEditor } from '../components/NoteEditor.tsx';
 import { editorFocusPending } from '../lib/focus.ts';
@@ -167,7 +166,7 @@ export function HomePage({ archive = false }: { archive?: boolean }) {
         <h1 className="min-w-0 flex-1 truncate py-1 text-xl font-bold leading-normal">{filter.tag && tags.find((t) => t.title === filter.tag)?.emoji ? <Emoji value={tags.find((t) => t.title === filter.tag)!.emoji} /> : null} {heading}{filter.tag && filter.tag.includes('.') && <span className="text-sm font-normal text-muted"> · {filter.tag}</span>}</h1>
         {soon
           ? <span className="shrink-0 text-xs text-muted">Closest first</span>
-          : <Select className="!w-44 shrink-0 text-sm" aria-label={`Sort ${name}`} value={sort} onChange={(v) => updateSettings({ sorts: { ...settings.sorts, [skey]: v as SortId } })} options={SORTS.map((x) => ({ value: x.id, label: x.label, icon: x.id === sort ? <ArrowDownUp size={14} className="shrink-0 text-accent" /> : undefined }))} />}
+          : <SortControl label={`Sort ${name}`} sort={sort} onSort={(v) => updateSettings({ sorts: { ...settings.sorts, [skey]: v } })} />}
       </div>
       {soon && <p className="-mt-1 text-xs text-muted">The next five things with a date, and everything else due before the end of the day, week, month or 3 months they fall in. Overdue ones come first.</p>}
       {onTop && <div key={id} className="tk-expand space-y-2">{editor}<CloseBar onClose={close} /></div>}

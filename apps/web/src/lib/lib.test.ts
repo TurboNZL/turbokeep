@@ -37,7 +37,7 @@ describe('dates', () => {
   });
 });
 
-import { canReorder, compareManual, dueSoon, filterFromSearch, homeLink, matchesFilter, positionBetween, sortKey, sortNotes, viewParams } from './views.ts';
+import { canReorder, compareManual, dueSoon, filterFromSearch, homeLink, matchesFilter, positionBetween, sortKey, sortColumn, sortNotes, viewParams } from './views.ts';
 import { cleanNavOrder, DEFAULT_SETTINGS, loadSettings } from './settings.ts';
 import { linkedNotes } from './clip.ts';
 import { buildQuery, parseQuery, typedFilter } from './searchQuery.ts';
@@ -50,6 +50,12 @@ import type { Note } from './api.ts';
 const note = (title: string, o: Partial<Note> = {}): Note => ({ id: title, title, text: '', noteType: 'plain-text', pinned: false, archived: false, trashed: false, onList: true, dueDate: null, percentDone: 0, position: 0, tags: [], createdAt: '2026-01-01', updatedAt: '2026-01-01', autoTitle: false, ...o });
 
 describe('the filter, the address and what belongs in a list', () => {
+  it('sorts both ways, undated and pinned items keeping their place', () => {
+    const l = [note('b', { dueDate: '2026-02-01', updatedAt: '2026-03-01' }), note('a', { updatedAt: '2026-01-02' }), note('c', { dueDate: '2026-05-01' }), note('z', { pinned: true })];
+    const t = (s: Parameters<typeof sortNotes>[1]) => sortNotes(l, s).map((n) => n.title).join('');
+    expect([t('title'), t('title-desc'), t('due'), t('due-desc'), t('edited-asc')]).toEqual(['zabc', 'zcba', 'zbca', 'zcba', 'zcab']);
+    expect([sortColumn('oldest').id, sortColumn('due-desc').id, sortColumn('manual').asc]).toEqual(['created', 'due', undefined]);
+  });
   it('reads the filter from the address and asks the server for excerpts', () => {
     expect(filterFromSearch(new URLSearchParams(''))).toEqual({ scope: 'list', tag: undefined, q: undefined });
     expect(filterFromSearch(new URLSearchParams('scope=all&tag=home&q=x'))).toEqual({ scope: 'all', tag: 'home', q: 'x' });

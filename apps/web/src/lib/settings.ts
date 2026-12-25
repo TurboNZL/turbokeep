@@ -56,10 +56,10 @@ export interface DeviceSettings {
 export type CountTasks = 'never' | 'home' | 'archive' | 'both';
 export type CacheLevel = 'off' | 'low' | 'medium' | 'high';
 export type ViewStyle = 'list' | 'wall' | 'pane';
-export type SortId = 'manual' | 'newest' | 'edited' | 'oldest' | 'title' | 'due';
+export type SortId = 'manual' | 'newest' | 'edited' | 'oldest' | 'title' | 'due' | 'edited-asc' | 'title-desc' | 'due-desc';
 export type NavId = 'home' | 'archive' | 'bin' | 'settings';
 export const SIZE_LIMITS = { railWidth: { min: 7, max: 22, step: 0.5 }, listWidth: { min: 12, max: 90, step: 1 }, cardWidth: { min: 11, max: 30, step: 0.5 }, paneWidth: { min: 16, max: 90, step: 1 }, railEmoji: { min: 0.875, max: 2.5, step: 0.125 }, railText: { min: 0.75, max: 1.25, step: 0.0625 }, cardGap: { min: 0, max: 2, step: 0.125 } } as const;
-export const SORT_IDS: SortId[] = ['manual', 'newest', 'edited', 'oldest', 'title', 'due'];
+export const SORT_IDS: SortId[] = ['manual', 'newest', 'edited', 'oldest', 'title', 'due', 'edited-asc', 'title-desc', 'due-desc'];
 export const NAV_IDS: NavId[] = ['home', 'archive', 'bin', 'settings'];
 
 export const DEFAULT_SETTINGS: DeviceSettings = {

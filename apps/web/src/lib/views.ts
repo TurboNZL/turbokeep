@@ -83,10 +83,16 @@ export function dueSoon(list: Note[], now = new Date()): Note[] {
 /** Each page and tab remembers its own order: the key says which one (a tag, a scope, the archive's own, a search). */
 export const sortKey = (f: HomeFilter, archive: boolean) => `${archive ? 'archive:' : ''}${f.q ? 'search' : f.tag ? `tag:${f.tag}` : f.scope}`;
 
-export const SORTS: { id: SortId; label: string }[] = [
-  { id: 'manual', label: 'My order (drag)' }, { id: 'newest', label: 'Newest first' }, { id: 'edited', label: 'Recently edited' }, { id: 'oldest', label: 'Oldest first' },
-  { id: 'due', label: 'Due date' }, { id: 'title', label: 'Title A to Z' },
+/** What a list can be sorted by. Each has two directions, except your own order; `first` is the one you get when you pick it. */
+export interface SortColumn { id: string; label: string; first: SortId; asc?: SortId; desc?: SortId; /** what the arrow says */ up?: string; down?: string }
+export const SORT_COLUMNS: SortColumn[] = [
+  { id: 'manual', label: 'My order', first: 'manual' },
+  { id: 'created', label: 'Date added', first: 'newest', asc: 'oldest', desc: 'newest', up: 'Oldest first', down: 'Newest first' },
+  { id: 'edited', label: 'Last edited', first: 'edited', asc: 'edited-asc', desc: 'edited', up: 'Longest ago first', down: 'Latest first' },
+  { id: 'due', label: 'Due date', first: 'due', asc: 'due', desc: 'due-desc', up: 'Soonest first', down: 'Latest first' },
+  { id: 'title', label: 'Title', first: 'title', asc: 'title', desc: 'title-desc', up: 'A to Z', down: 'Z to A' },
 ];
+export const sortColumn = (s: SortId) => SORT_COLUMNS.find((c) => s === c.first || s === c.asc || s === c.desc) ?? SORT_COLUMNS[0];
 
 /** The order the server uses for "my order": pinned first, then the hand-made position, then the latest edit. */
 export const compareManual = (a: Note, b: Note) => Number(b.pinned) - Number(a.pinned) || a.position - b.position || b.updatedAt.localeCompare(a.updatedAt);
@@ -100,6 +106,9 @@ export function sortNotes(list: Note[], sort: SortId): Note[] {
     oldest: (a, b) => a.createdAt.localeCompare(b.createdAt),
     title: (a, b) => (a.title || a.text).localeCompare(b.title || b.text, undefined, { sensitivity: 'base' }),
     due: (a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'),
+    'edited-asc': (a, b) => a.updatedAt.localeCompare(b.updatedAt),
+    'title-desc': (a, b) => by.title(b, a),
+    'due-desc': (a, b) => (b.dueDate ?? '').localeCompare(a.dueDate ?? ''), // what has no date stays at the end
   };
   return [...list].sort((a, b) => Number(b.pinned) - Number(a.pinned) || by[sort](a, b));
 }

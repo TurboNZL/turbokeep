@@ -71,7 +71,7 @@ export function useItemUi({ pile, closeIfOpen }: { pile: Pile; open?: (id: strin
 
   const ui: ReactNode = (
     <>
-      {menu && <ContextMenu x={menu.x} y={menu.y} items={itemsFor(menu.n)} label={`Menu for ${titleOf(menu.n)}`} onClose={() => setMenu(null)} />}
+      {menu && <ContextMenu key={`${menu.n.id}:${menu.x}:${menu.y}`} x={menu.x} y={menu.y} items={itemsFor(menu.n)} label={`Menu for ${titleOf(menu.n)}`} onClose={() => setMenu(null)} />}
       {picker && <TagPicker initial={picker.n.tags} send={picker.send} title={picker.send ? 'Send to tags' : 'Tags'} onClose={() => setPicker(null)}
         onDone={(tags) => { const { n, send } = picker; setPicker(null); void patchNote(n.id, send && tags.length ? { tags, onList: false } : { tags }).then((ok) => ok && tags.length && send && toast(`Sent to ${tags.join(', ')}`)); }} />}
     </>
