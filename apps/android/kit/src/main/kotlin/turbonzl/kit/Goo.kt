@@ -199,21 +199,18 @@ float shape(float2 p) {
     float h = max(k - abs(a - b), 0.0) / k;
     return min(a, b) - h * h * k * 0.25;
 }
-// a menu is read: under light text nothing may be bright, under dark text nothing dark, but the colour stays
-half4 calm(half4 c) {
-    float3 b = mix(float3(1.0) - c.rgb, float3(c.rgb), dark);
-    float l = max(dot(b, float3(0.213, 0.715, 0.072)), 0.001);
-    b *= min(l, 0.30 + max(l - 0.30, 0.0) * 0.25) / l;
-    return half4(half3(mix(float3(1.0) - b, b, dark)), c.a);
-}
+$CALM
+half4 quiet(half4 c) { return half4(half3(calm(float3(c.rgb), dark, 0.30)), c.a); }
 half4 main(float2 coord) {
     float2 p = coord + origin;
     float s = shape(p);
-    if (s >= 0.0 || -s >= rim.x) return calm(content.eval(coord));
+    if (s >= 0.0 || -s >= rim.x) return quiet(content.eval(coord));
     float2 g = float2(shape(p + float2(1.0, 0.0)) - shape(p - float2(1.0, 0.0)), shape(p + float2(0.0, 1.0)) - shape(p - float2(0.0, 1.0)));
     float l = length(g);
-    if (l < 0.0001) return calm(content.eval(coord));
+    if (l < 0.0001) return quiet(content.eval(coord));
     float t = 1.0 + s / rim.x;
     float d = (1.0 - sqrt(max(1.0 - t * t, 0.0))) * rim.y;
-    return calm(content.eval(coord - d * g / l));
+    // the depth of Backdrop's lens: the bend leans away from the middle
+    float2 n = normalize(g / l + normalize(p - menu.xy + float2(0.001)));
+    return quiet(content.eval(coord - d * n));
 }"""

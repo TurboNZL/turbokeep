@@ -39,7 +39,8 @@ class InteractiveHighlight(
     val pressProgress: Float get() = pressProgressAnimation.value
     val offset: Offset get() = positionAnimation.value - startPosition
 
-    private val shader =
+    // changed here: made at the first press, since a page has many buttons and few are pressed
+    private val shader by lazy {
         if (isRuntimeShaderSupported()) {
             RuntimeShader(
                 """
@@ -57,11 +58,13 @@ half4 main(float2 coord) {
         } else {
             null
         }
+    }
 
     val modifier: Modifier =
         Modifier.drawWithContent {
             val progress = pressProgressAnimation.value
             if (progress > 0f) {
+                val shader = shader
                 if (shader != null) {
                     drawRect(
                         Color.White.copy(0.08f * progress),

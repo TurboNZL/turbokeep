@@ -59,7 +59,7 @@ private val LocalBehind = staticCompositionLocalOf<LayerBackdrop?> { null }
 
 @Composable
 fun LayerHost(layers: Layers, behind: LayerBackdrop) {
-    CompositionLocalProvider(LocalBehind provides behind) { for (l in layers.all) key(l) { l.draw(l.leaving) { layers.all.remove(l) } } }
+    CompositionLocalProvider(LocalBehind provides behind, LocalVeil provides 0.45f) { for (l in layers.all) key(l) { l.draw(l.leaving) { layers.all.remove(l) } } }
 }
 
 /** Shows something over the page for as long as this is composed, and lets it leave in its own time. */
