@@ -3,6 +3,8 @@ import type { LayoutId } from './layout.ts';
 /** Per-device choices (look, behaviour). They live in this browser, not on the server: a phone and a desktop can look different. */
 export interface DeviceSettings {
   theme: string;
+  /** wear the chosen colour's light or dark twin, whichever the device is in (the colour itself stays) */
+  follow: boolean;
   ui: string;
   layout: LayoutId;
   glass: 'clear' | 'real';
@@ -63,7 +65,7 @@ export const SORT_IDS: SortId[] = ['manual', 'newest', 'edited', 'oldest', 'titl
 export const NAV_IDS: NavId[] = ['home', 'archive', 'bin', 'settings'];
 
 export const DEFAULT_SETTINGS: DeviceSettings = {
-  theme: 'auto', ui: 'auto', layout: 'side', glass: 'clear', wallpaper: false, wallpaperDarkness: 0.35, wallpaperCustom: false,
+  theme: 'auto', follow: false, ui: 'auto', layout: 'side', glass: 'clear', wallpaper: false, wallpaperDarkness: 0.35, wallpaperCustom: false,
   themeUpdates: true, themesToken: '', noteFont: 'sans', markdownSplit: false, viewStyle: 'list', cfAccessId: '', cfAccessSecret: '', serverUrl: '', token: '', fullWhenIdle: false, dividerWhenForeign: false, countTasks: 'never', cacheLevel: 'medium', buttonSize: 'medium', paneWidth: 28, railEmoji: 1.25, railText: 0.875, cardGap: 0.75, popupOnType: false, editorOnTop: false, sort: 'manual', sorts: {}, railWidth: 11, listWidth: 28, cardWidth: 16, navOrder: NAV_IDS,
 };
 
@@ -78,6 +80,7 @@ export function loadSettings(): DeviceSettings {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}');
     const s = { ...DEFAULT_SETTINGS, ...raw } as DeviceSettings;
     if (!['list', 'wall', 'pane'].includes(s.viewStyle)) s.viewStyle = raw.keepView ? 'wall' : 'list'; // the Keep switch from before
+    if (s.theme === 'system') { s.theme = 'purple'; s.follow = true; } // following the device used to mean purple, whatever colour you had
     if (!SORT_IDS.includes(s.sort)) s.sort = 'manual'; // 'auto' from before
     s.sorts = Object.fromEntries(Object.entries(s.sorts && typeof s.sorts === 'object' ? s.sorts : {}).filter(([, v]) => SORT_IDS.includes(v as SortId))) as Record<string, SortId>;
     for (const k of ['railWidth', 'listWidth', 'cardWidth', 'paneWidth', 'railEmoji', 'railText', 'cardGap'] as const) { const l = SIZE_LIMITS[k]; s[k] = Number.isFinite(s[k]) ? Math.min(l.max, Math.max(l.min, s[k])) : DEFAULT_SETTINGS[k]; }

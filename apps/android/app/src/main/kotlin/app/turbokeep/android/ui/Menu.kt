@@ -131,6 +131,6 @@ fun Sheet(onDismiss: () -> Unit, whole: Boolean = false, content: @Composable Co
     val l = LocalLook.current
     val r = if (l.glass) 34.dp else if (l.expressive) 32.dp else l.bar
     val shape = if (l.glass) RoundedCornerShape(r) else RoundedCornerShape(topStart = r, topEnd = r)
-    ModalBottomSheet(onDismissRequest = onDismiss, modifier = if (l.glass) Modifier.padding(horizontal = 8.dp).rim(p.dark, shape) else Modifier, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = whole), shape = shape, containerColor = l.menuFill(p).copy(alpha = if (l.glass) 0.96f else 1f), contentColor = p.fg,
+    ModalBottomSheet(onDismissRequest = onDismiss, modifier = if (l.glass) Modifier.padding(horizontal = 8.dp) else Modifier, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = whole), shape = shape, containerColor = l.menuFill(p).copy(alpha = if (l.glass) 0.96f else 1f), contentColor = p.fg,
         dragHandle = { Box(Modifier.padding(vertical = 10.dp).size(38.dp, 4.dp).clip(RoundedCornerShape(minOf(l.control, 2.dp))).background(p.fg.copy(alpha = 0.3f))) }, content = content)
 }

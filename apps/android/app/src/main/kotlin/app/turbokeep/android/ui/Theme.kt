@@ -40,11 +40,17 @@ fun readPalettes(json: String): List<Palette> = JSONArray(json).let { a ->
 
 val LocalPalette = staticCompositionLocalOf<Palette> { error("no palette") }
 
+/** the palette on screen: the chosen one or, following the phone, whichever of it and its twin matches */
+fun wornPalette(palettes: List<Palette>, id: String, follow: Boolean, dark: Boolean): Palette {
+    val own = palettes.firstOrNull { it.id == id } ?: palettes.first { it.id == if (dark) "purple" else "purple-light" }
+    return if (follow && own.dark != dark) palettes.firstOrNull { it.id == own.pair && it.dark == dark } ?: own else own
+}
+
 @Composable
-fun KeepTheme(style: String, palette: String, palettes: List<Palette>, wear: ((Palette, Look) -> Unit)? = null, content: @Composable () -> Unit) {
+fun KeepTheme(style: String, palette: String, follow: Boolean, palettes: List<Palette>, wear: ((Palette, Look) -> Unit)? = null, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val dark = isSystemInDarkTheme()
-    val worn = palettes.firstOrNull { it.id == palette } ?: palettes.first { it.id == if (dark) "purple" else "purple-light" }
+    val worn = wornPalette(palettes, palette, follow || palette == "system", dark)
     val look = lookOf(style)
     // Expressive colours every surface from the accent, the page too
     val p = remember(worn, look) { if (look.id == "expressive") worn.copy(bg = worn.ex.s0, surface = worn.ex.s1, raised = worn.ex.s3) else worn }
@@ -71,7 +77,7 @@ fun KeepTheme(style: String, palette: String, palettes: List<Palette>, wear: ((P
     val t = Typography()
     fun TextStyle.f(w: FontWeight? = null) = copy(fontFamily = family, fontWeight = w ?: fontWeight)
     val type = t.copy(
-        displaySmall = t.displaySmall.f(), headlineLarge = t.headlineLarge.f(), headlineMedium = t.headlineMedium.f(look.titleWeight).copy(fontSize = look.titleSize, lineHeight = look.titleSize * 1.2f, letterSpacing = if (m3e) (-0.8).sp else 0.sp), headlineSmall = t.headlineSmall.f(if (look.titleWeight == FontWeight.Light) FontWeight.Light else FontWeight.SemiBold),
+        displaySmall = t.displaySmall.f(), headlineLarge = t.headlineLarge.f(), headlineMedium = t.headlineMedium.f(look.titleWeight).copy(fontSize = look.titleSize, lineHeight = look.titleSize * 1.2f, letterSpacing = if (m3e) (-0.8).sp else 0.sp), headlineSmall = t.headlineSmall.f(when (look.titleWeight) { FontWeight.Light -> FontWeight.Light; FontWeight.ExtraBold -> FontWeight.ExtraBold; else -> FontWeight.SemiBold }),
         titleLarge = t.titleLarge.f(if (m3e) FontWeight.ExtraBold else FontWeight.SemiBold), titleMedium = t.titleMedium.f(if (m3e) FontWeight.Bold else FontWeight.SemiBold), titleSmall = t.titleSmall.f(FontWeight.SemiBold),
         bodyLarge = t.bodyLarge.f(), bodyMedium = t.bodyMedium.f(), bodySmall = t.bodySmall.f(), labelLarge = t.labelLarge.f(if (m3e) FontWeight.SemiBold else null), labelMedium = t.labelMedium.f(), labelSmall = t.labelSmall.f(),
     )

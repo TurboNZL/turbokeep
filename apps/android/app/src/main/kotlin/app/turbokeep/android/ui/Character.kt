@@ -256,7 +256,7 @@ fun SortControl(sort: Sort, choose: (Sort) -> Unit) {
     val tight by left.collectIsPressedAsState()
     val tight2 by right.collectIsPressedAsState()
     val mid by animateDpAsState(if (open || tight || tight2) 4.dp else 8.dp, spring(dampingRatio = 0.6f, stiffness = 800f), label = "mid")
-    val m = mid.coerceAtLeast(0.dp)
+    val m = if (other == null) 20.dp else mid.coerceAtLeast(0.dp)
     val turn by animateFloatAsState(if (sort.up) 0f else 180f, spring(dampingRatio = 0.6f, stiffness = 420f), label = "way")
     val flip by animateFloatAsState(if (open) 180f else 0f, spring(dampingRatio = 0.7f, stiffness = 500f), label = "open")
     fun side(first: Boolean): Modifier {

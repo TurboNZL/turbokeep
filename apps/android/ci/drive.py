@@ -149,6 +149,8 @@ if len(sys.argv) > 2:
     adb("uninstall", APP)
 adb("install", "-r", sys.argv[1])
 
+adb("shell", "cmd", "uimode", "night", "yes")
+
 # ---- pairing, by the link a QR code holds ----
 launch(10)
 shot("1-connect")
@@ -293,9 +295,36 @@ find("north")
 shot("11-markdown")
 tap("Back", exact=True)
 
-# ---- every style, in the dark ----
+# ---- the colour stays the one you chose when the phone turns light ----
+def corner():
+    """the accent on screen, as (r, g, b), from the app's own note of what it wears"""
+    look = adb("shell", f"cat /data/data/{APP}/shared_prefs/turbokeep.xml").decode()
+    return re.search(r"accent&quot;:&quot;(#\w+)", look).group(1), re.search(r"bg&quot;:&quot;(#\w+)", look).group(1)
+tap("Settings", exact=True, wait=3)
+def swatch(name):
+    # clear of the bars at both ends of the screen
+    for _ in range(6):
+        y = find(name, exact=True)[1]
+        if 500 < y < 1800:
+            break
+        adb("shell", "input", "swipe", "20", "1300", "20", str(1300 - max(-500, min(500, y - 1200))), "600")
+        time.sleep(1.5)
+    tap(name, exact=True)
+swatch("Red")
+if "true" not in re.search(r'name="follow" value="(\w+)"', adb("shell", f"cat /data/data/{APP}/shared_prefs/turbokeep.xml").decode()).group(1):
+    tap("Follow my phone", wait=3)
+dark = corner()
+adb("shell", "cmd", "uimode", "night", "no")
+time.sleep(5)
+light = corner()
+shot("12-light")
 adb("shell", "cmd", "uimode", "night", "yes")
-time.sleep(3)
+time.sleep(5)
+pal = {x["accent"] + x["bg"]: x["id"] for x in json.load(open("apps/android/app/src/main/assets/palettes.json"))}
+worn = [pal.get("".join(x)) for x in (dark, light, corner())]
+check(f"following the phone's light or dark keeps the colour: {worn}", worn == ["red", "red-light", "red"])
+swatch("Purple")
+start("-n", f"{APP}/{CODE}.MainActivity", "--es", "path", "/home")
 tap("Settings", exact=True, wait=3)
 shot("12-settings")
 start("-n", f"{APP}/{CODE}.MainActivity", "--es", "path", "/home")
@@ -328,6 +357,11 @@ for i, style in enumerate(["Expressive", "Groove", "Jam", "Play", "Wired"]):
         tap("Items", exact=True, wait=3)
         shot("13-expressive-items")
         tap("Appearance", exact=True)
+        start("-n", f"{APP}/{CODE}.MainActivity", "--es", "path", "/home")
+    if style == "Expressive":
+        swipe_up()
+        shot("13-expressive-scrolled")
+        start("-n", f"{APP}/{CODE}.MainActivity", "--es", "path", "/settings")
         start("-n", f"{APP}/{CODE}.MainActivity", "--es", "path", "/home")
     x, y = find("Buy milk", exact=True)
     adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "900")

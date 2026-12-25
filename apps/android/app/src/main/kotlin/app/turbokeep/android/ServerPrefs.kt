@@ -32,13 +32,17 @@ class ServerPrefs(context: Context) {
         get() = p.getLong("lastUpdateCheck", 0L)
         set(v) { p.edit().putLong("lastUpdateCheck", v).apply() }
 
-    /** the app's look: a UI style, and a palette or "system" (purple in the phone's light or dark). "" = never chosen */
+    /** the app's look: a UI style, and a palette. "" = never chosen */
     var style: String
         get() = p.getString("style", "") ?: ""
         set(v) { p.edit().putString("style", v).apply() }
     var palette: String
         get() = p.getString("palette", "") ?: ""
         set(v) { p.edit().putString("palette", v).apply() }
+    /** wear the palette's light or dark twin, whichever the phone is in */
+    var follow: Boolean
+        get() = p.getBoolean("follow", false)
+        set(v) { p.edit().putBoolean("follow", v).apply() }
     /** the order each page and tag was given (JSON: sort key -> order), where tasks also show under their tags, the order of the pages, the note font */
     var sorts: String
         get() = p.getString("sorts", "{}") ?: "{}"

@@ -79,9 +79,10 @@ fun SettingsPage(store: Store, room: PaddingValues) {
 @Composable
 private fun Appearance(store: Store) {
     val p = LocalPalette.current
-    val light = isSystemInDarkTheme().not()
-    val worn = store.palettes.firstOrNull { it.id == store.palette }
-    var dark by remember { mutableStateOf(worn?.dark ?: !light) }
+    val phone = isSystemInDarkTheme()
+    val worn = wornPalette(store.palettes, store.palette, store.follow, phone)
+    var picked by remember { mutableStateOf(worn.dark) }
+    val dark = if (store.follow) phone else picked
     Section("Appearance") {
         Preview()
         Column { Text("Look", style = MaterialTheme.typography.titleSmall); Small("The shape, type and motion of everything.") }
@@ -99,16 +100,16 @@ private fun Appearance(store: Store) {
             Row(Modifier.height(36.dp).clip(RoundedCornerShape(18.dp)).border(1.dp, p.line, RoundedCornerShape(18.dp)).padding(2.dp)) {
                 for ((name, d) in listOf("Dark" to true, "Light" to false)) {
                     val fill by animateColorAsState(if (dark == d) p.accent else p.accent.copy(alpha = 0f), label = "tone")
-                    // the twin of the colour you wear comes along
-                    Box(Modifier.fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(fill).clickable { dark = d; if (worn != null && worn.dark != d) store.palettes.firstOrNull { it.id == worn.pair && it.dark == d }?.let { store.choosePalette(it.id) } }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) { Text(name, color = if (dark == d) p.accentInk else p.muted, style = MaterialTheme.typography.labelMedium) }
+                    // the twin of the colour you wear comes along; choosing for yourself stops following the phone
+                    Box(Modifier.fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(fill).clickable { picked = d; store.choosePalette(wornPalette(store.palettes, worn.id, true, d).id); store.chooseFollow(false) }.padding(horizontal = 14.dp), contentAlignment = Alignment.Center) { Text(name, color = if (dark == d) p.accentInk else p.muted, style = MaterialTheme.typography.labelMedium) }
                 }
             }
-            val follows = store.palette == "system"
-            Box(Modifier.height(36.dp).clip(RoundedCornerShape(8.dp)).background(if (follows) p.accent else p.raised.copy(alpha = 0.4f)).border(1.dp, if (follows) p.accent else p.line, RoundedCornerShape(8.dp)).clickable { store.choosePalette("system") }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { Text("Follow my phone's light or dark", color = if (follows) p.accentInk else p.fg, style = MaterialTheme.typography.labelMedium) }
+            val follows = store.follow
+            Box(Modifier.height(36.dp).clip(RoundedCornerShape(8.dp)).background(if (follows) p.accent else p.raised.copy(alpha = 0.4f)).border(1.dp, if (follows) p.accent else p.line, RoundedCornerShape(8.dp)).clickable { if (follows) { picked = dark; store.choosePalette(worn.id) }; store.chooseFollow(!follows) }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { Text("Follow my phone's light or dark", color = if (follows) p.accentInk else p.fg, style = MaterialTheme.typography.labelMedium) }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             for (q in store.palettes.filter { it.dark == dark }) {
-                val on = store.palette == q.id
+                val on = worn.id == q.id
                 // half its background, half its accent
                 Canvas(Modifier.size(42.dp).clip(RoundedCornerShape(21.dp)).selectable(on, role = Role.RadioButton) { store.choosePalette(q.id) }.semantics { contentDescription = q.label }) {
                     val r = size.minDimension / 2

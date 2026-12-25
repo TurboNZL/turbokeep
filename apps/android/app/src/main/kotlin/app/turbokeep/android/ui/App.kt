@@ -67,7 +67,7 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 @Composable
 fun App(store: Store) {
-    KeepTheme(store.style, store.palette, store.palettes, store::wear) {
+    KeepTheme(store.style, store.palette, store.follow, store.palettes, store::wear) {
         Box(Modifier.fillMaxSize().background(LocalPalette.current.bg)) {
             if (!store.connected) Connect(store) else Main(store)
             store.pairing?.let { p ->
@@ -145,6 +145,7 @@ private fun Shell(store: Store, shared: SharedTransitionScope, visibility: Anima
         // what scrolls under the clock fades out
         val bg = LocalPalette.current.bg
         Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars.add(WindowInsets(top = 14.dp))).background(Brush.verticalGradient(0f to bg.copy(alpha = 0.92f), 0.6f to bg.copy(alpha = 0.75f), 1f to bg.copy(alpha = 0f))))
+        if (look.grouped) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(with(density) { bottom.toDp() } + 18.dp).background(Brush.verticalGradient(0f to bg.copy(alpha = 0f), 0.22f to bg, 1f to bg)))
         TopBar(store, behind, nowhere, adding, { if (adding && typing) rest() else store.compose() }, Modifier.align(Alignment.TopCenter).onSizeChanged { top = it.height })
         Column(Modifier.align(Alignment.BottomCenter).onSizeChanged { bottom = it.height }.imePadding().then(if (typing || attached) Modifier else Modifier.navigationBarsPadding()).then(if (attached) Modifier else Modifier.padding(start = if (look.grouped) 8.dp else 12.dp, end = if (look.grouped) 8.dp else 12.dp, bottom = 8.dp)), verticalArrangement = Arrangement.spacedBy(if (look.grouped) 2.dp else 8.dp)) {
             val inset = if (attached) Modifier.padding(horizontal = 8.dp) else Modifier

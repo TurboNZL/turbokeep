@@ -47,7 +47,7 @@ class QuickAddActivity : ComponentActivity() {
         val subject = if (shared != null) intent.getStringExtra(Intent.EXTRA_SUBJECT)?.takeIf { it.isNotBlank() } else null
         val palettes = readPalettes(assets.open("palettes.json").bufferedReader().use { it.readText() })
         setContent {
-            KeepTheme(prefs.style, prefs.palette, palettes) {
+            KeepTheme(prefs.style, prefs.palette, prefs.follow, palettes) {
                 var text by remember { mutableStateOf(shared ?: "") }
                 var busy by remember { mutableStateOf(false) }
                 var error by remember { mutableStateOf<String?>(null) }

@@ -67,7 +67,9 @@ class Store(private val app: Application) : AndroidViewModel(app) {
     var pairing by mutableStateOf<Pairing?>(null)
 
     var style by mutableStateOf(prefs.style.ifEmpty { firstStyle() }); private set
-    var palette by mutableStateOf(prefs.palette.ifEmpty { firstPalette() }); private set
+    // "system" (before 2026.12.8) was purple in the phone's light or dark, whatever colour you had
+    var follow by mutableStateOf(prefs.follow || prefs.palette == "system" || (prefs.palette.isEmpty() && firstPalette() == "system")); private set
+    var palette by mutableStateOf(prefs.palette.ifEmpty { firstPalette() }.let { if (it == "system") "purple" else it }); private set
     var pages by mutableStateOf(readPages()); private set
     var tasksInTags by mutableStateOf(runCatching { TasksInTags.valueOf(prefs.tasksInTags) }.getOrDefault(TasksInTags.NEVER)); private set
     var monoNotes by mutableStateOf(prefs.monoNotes); private set
@@ -130,10 +132,11 @@ class Store(private val app: Application) : AndroidViewModel(app) {
     }
     fun chooseStyle(id: String) { style = id; prefs.style = id }
     fun choosePalette(id: String) { palette = id; prefs.palette = id }
+    fun chooseFollow(on: Boolean) { follow = on; prefs.follow = on; prefs.palette = palette }
     /** widgets set to "Match the app" wear what the app wears */
     fun wear(p: Palette, look: Look) {
         val json = JSONObject().put("ui", look.widgets).put("bg", p.bg.hex()).put("surface", p.surface.hex()).put("line", p.line.hex()).put("fg", p.fg.hex()).put("muted", p.muted.hex()).put("accent", p.accent.hex()).put("bad", p.bad.hex()).toString()
-        if (prefs.style.isEmpty()) { prefs.style = style; prefs.palette = palette }
+        if (prefs.style.isEmpty()) { prefs.style = style; prefs.palette = palette; prefs.follow = follow }
         if (json != prefs.appLook) { prefs.appLook = json; WidgetRefresh.redrawAll(app) }
     }
     fun chooseMono(on: Boolean) { monoNotes = on; prefs.monoNotes = on }

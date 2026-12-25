@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { Section } from './Section.tsx';
@@ -118,7 +118,7 @@ const currentUi = (s: string): UiStyleId => (isUiStyle(s) ? s : 'liquid');
 function ThemeSwatch({ t, n }: { t: ThemeChoice; n: number }) {
   const { settings, updateSettings } = useStore();
   const set = usePreview((s) => s.set);
-  const selected = settings.theme === t.id;
+  const selected = worn(settings, useDeviceDark()) === t.id;
   const d = resolveTheme(t.id);
   return (
     <button type="button" role="radio" aria-checked={selected} aria-label={`Colour ${n}`}
@@ -129,6 +129,15 @@ function ThemeSwatch({ t, n }: { t: ThemeChoice; n: number }) {
       <span className="absolute inset-0 bg-bg" /><span className="absolute inset-y-0 right-0 w-1/2 bg-accent" />
     </button>
   );
+}
+
+const DARK = '(prefers-color-scheme: dark)';
+const useDeviceDark = () => useSyncExternalStore((on) => { const m = window.matchMedia(DARK); m.addEventListener('change', on); return () => m.removeEventListener('change', on); }, () => window.matchMedia(DARK).matches);
+/** the colour on screen: the chosen one, or its twin while following the device (the engine's followedTheme) */
+function worn(s: { theme: string; follow: boolean }, dark: boolean) {
+  if (!s.follow || s.theme === 'auto') return s.theme;
+  const twin = counterpart(s.theme);
+  return resolveTheme(s.theme).dark !== dark && twin && resolveTheme(twin).dark === dark ? twin : s.theme;
 }
 
 /** A tiny drawing of where a layout puts the page list. */
@@ -169,11 +178,15 @@ export function AppearancePanel() {
   const themes = listThemes();
   const ui = currentUi(settings.ui);
   const layout = isLayout(settings.layout) ? settings.layout : 'side';
-  const [tone, setTone] = useState<Tone>(() => (resolveTheme(settings.theme).dark === false ? 'light' : 'dark'));
+  const deviceDark = useDeviceDark();
+  const shown = worn(settings, deviceDark);
+  const [picked, setTone] = useState<Tone>(() => (resolveTheme(shown).dark === false ? 'light' : 'dark'));
+  const tone: Tone = settings.follow ? (deviceDark ? 'dark' : 'light') : picked;
   const flip = (next: Tone) => {
     setTone(next);
-    const twin = counterpart(settings.theme);
-    if (twin && resolveTheme(twin).dark === (next === 'dark')) updateSettings({ theme: twin });
+    const twin = counterpart(shown);
+    // choosing dark or light yourself stops following the device
+    updateSettings({ follow: false, theme: twin && resolveTheme(twin).dark === (next === 'dark') ? twin : shown });
   };
   const swatches = themes.filter((t) => t.id !== 'system' && (t.dark === null || (tone === 'dark') === t.dark));
   const shownUi = hover.ui ?? ui;
@@ -197,7 +210,7 @@ export function AppearancePanel() {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_25rem] lg:gap-6">
         {/* The preview stays in view beside the choices (on a phone: pinned above them), so a change can be seen before it is made. */}
         <div className="sticky top-0 z-[1] -mx-1 self-start bg-bg/90 px-1 pb-2 pt-1 backdrop-blur-sm max-lg:mx-auto max-lg:w-full max-lg:max-w-[19rem] lg:top-3 lg:order-last lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
-          <PreviewApp theme={hover.theme ?? settings.theme} ui={effectiveUi(shownUi) as UiStyleId} layout={hover.layout ?? layout} />
+          <PreviewApp theme={hover.theme ?? shown} ui={effectiveUi(shownUi) as UiStyleId} layout={hover.layout ?? layout} />
           <p className="mt-1.5 hidden h-[4.25rem] overflow-hidden text-xs leading-snug text-muted lg:block" aria-live="polite"><span className="font-medium text-fg">{lookDef?.label}.</span> {lookDef?.description} {layoutDef ? <span>Layout: {layoutDef.label}.</span> : null}</p>
         </div>
         {/* The choices are drawn in a fixed face and fixed sizes, whatever look is active, so picking one never moves them or the page. */}
@@ -212,7 +225,7 @@ export function AppearancePanel() {
               <button type="button" role="switch" aria-checked={tone === 'light'} aria-label="Dark or light colours" onClick={() => flip(tone === 'dark' ? 'light' : 'dark')} className="flex h-8 items-center gap-1 rounded-full border border-line p-0.5 text-xs">
                 {(['dark', 'light'] as Tone[]).map((t) => <span key={t} className={cn('flex h-full items-center gap-1 rounded-full px-2.5 capitalize transition-colors', tone === t ? 'bg-accent text-accent-fg' : 'text-muted')}>{t === 'dark' ? <Moon size={12} /> : <Sun size={12} />}{t}</span>)}
               </button>
-              <button type="button" className={cn('h-8 rounded-lg border px-3 text-xs font-medium', settings.theme === 'system' ? 'border-accent bg-accent text-accent-fg' : 'border-line bg-raised/40')} onClick={() => updateSettings({ theme: 'system' })}>Follow my device's light or dark</button>
+              <button type="button" className={cn('h-8 rounded-lg border px-3 text-xs font-medium', settings.follow ? 'border-accent bg-accent text-accent-fg' : 'border-line bg-raised/40')} aria-pressed={settings.follow} onClick={() => { if (settings.follow) setTone(tone); updateSettings(settings.follow ? { follow: false, theme: shown } : { follow: true }); }}>Follow my device's light or dark</button>
             </div>
             <div role="radiogroup" aria-label="Colours" className="flex min-h-[3.5rem] flex-wrap content-start gap-3 p-1" onMouseLeave={() => hover.set({ theme: null })}>
               {swatches.map((t, i) => <ThemeSwatch key={t.id} t={t} n={i + 1} />)}
