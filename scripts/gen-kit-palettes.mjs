@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Writes apps/android/app/src/main/assets/palettes.json: the engine's colour palettes, worked out with its own buildPalette/tokens, for the Android app.
-// Usage: node scripts/gen-android-palettes.mjs /path/to/turboengine
+// Writes apps/android/kit/src/main/assets/palettes.json: the engine's colour palettes, worked out with its own buildPalette/tokens, for the Compose kit.
+// Usage: node scripts/gen-kit-palettes.mjs /path/to/turboengine
 import { writeFileSync, readFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -14,5 +14,5 @@ const out = [...bundle.palettes].sort((a, b) => (a.order ?? 99) - (b.order ?? 99
   const p = engine.buildPalette(spec), t = engine.tokens(p);
   return { id: spec.id, label: spec.label, dark: p.dark, pair: spec.pair ?? "", ...Object.fromEntries(keys.map((k) => [k, hex(t[k])])) };
 });
-writeFileSync(join(dirname(fileURLToPath(import.meta.url)), '../apps/android/app/src/main/assets/palettes.json'), JSON.stringify(out, null, 1) + '\n');
+writeFileSync(join(dirname(fileURLToPath(import.meta.url)), '../apps/android/kit/src/main/assets/palettes.json'), JSON.stringify(out, null, 1) + '\n');
 console.log(`${out.length} palettes`);

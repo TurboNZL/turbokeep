@@ -1,6 +1,6 @@
 // The gooey popup of the web's Liquid Glass (liquidglass.onemorethink.dev; its GOOEY values and geometry, MIT, by bilalgursen: see liquid/LICENSE-liquid-glass):
 // a menu swells out of what opened it as one body of glass, holds on by a neck that thins and snaps, and goes back the same way. Here the glass is Backdrop's.
-package app.turbokeep.android.ui
+package turbonzl.kit
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf

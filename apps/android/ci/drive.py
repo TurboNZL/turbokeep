@@ -405,7 +405,7 @@ light = corner()
 shot("12-light")
 adb("shell", "cmd", "uimode", "night", "yes")
 time.sleep(5)
-pal = {x["accent"] + x["bg"]: x["id"] for x in json.load(open("apps/android/app/src/main/assets/palettes.json"))}
+pal = {x["accent"] + x["bg"]: x["id"] for x in json.load(open("apps/android/kit/src/main/assets/palettes.json"))}
 worn = [pal.get("".join(x)) for x in (dark, light, corner())]
 check(f"following the phone's light or dark keeps the colour: {worn}", worn == ["red", "red-light", "red"])
 swatch("Purple")

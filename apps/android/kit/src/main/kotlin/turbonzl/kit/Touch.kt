@@ -1,5 +1,5 @@
 // What a press looks like: light in the theme's own colour that starts under the finger and spreads, in place of Android's grey.
-package app.turbokeep.android.ui
+package turbonzl.kit
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween

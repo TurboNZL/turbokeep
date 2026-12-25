@@ -1,7 +1,7 @@
-// From the catalog app of Backdrop (github.com/Kyant0/AndroidLiquidGlass, Apache License 2.0, see LICENSE here); changed to take TurboKeep's colours.
-package app.turbokeep.android.ui.liquid
+// From the catalog app of Backdrop (github.com/Kyant0/AndroidLiquidGlass, Apache License 2.0, see LICENSE here); changed to take the kit's colours.
+package turbonzl.kit.liquid
 
-import app.turbokeep.android.ui.LocalPalette
+import turbonzl.kit.LocalPalette
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable

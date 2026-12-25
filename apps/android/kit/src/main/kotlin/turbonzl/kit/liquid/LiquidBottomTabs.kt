@@ -1,8 +1,8 @@
-// From the catalog app of Backdrop (github.com/Kyant0/AndroidLiquidGlass, Apache License 2.0, see LICENSE here); changed to take TurboKeep's colours.
-package app.turbokeep.android.ui.liquid
+// From the catalog app of Backdrop (github.com/Kyant0/AndroidLiquidGlass, Apache License 2.0, see LICENSE here); changed to take the kit's colours.
+package turbonzl.kit.liquid
 
-import app.turbokeep.android.ui.LocalPalette
-import app.turbokeep.android.ui.glassFill
+import turbonzl.kit.LocalPalette
+import turbonzl.kit.glassFill
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.spring
@@ -98,7 +98,7 @@ fun LiquidBottomTabs(
         var currentIndex by remember(selectedTabIndex) {
             mutableIntStateOf(selectedTabIndex())
         }
-        // TurboKeep: the whole bar takes the finger, not only the lens. Down on another tab, the lens springs to the finger and follows it; down on the lens, it is
+        // changed here: the whole bar takes the finger, not only the lens. Down on another tab, the lens springs to the finger and follows it; down on the lens, it is
         // held where it was taken. `finger`: where along the tabs, `held`: how far the middle of the lens is from it, `wanted`: where the lens is going.
         val haptic = LocalHapticFeedback.current
         val track = remember { object { var finger = 0f; var held = 0f; var wanted = selectedTabIndex().toFloat() } }

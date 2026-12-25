@@ -72,7 +72,7 @@ jobs:
       - name: Unit tests and the APK
         run: |
           VERSION='${{ needs.version.outputs.version }}'
-          gradle -p apps/android :app:testDebugUnitTest :app:assembleRelease -PappVersion="$VERSION"
+          gradle -p apps/android :kit:testDebugUnitTest :app:testDebugUnitTest :app:assembleRelease -PappVersion="$VERSION"
           cp apps/android/app/build/outputs/apk/release/app-release.apk "turbokeep-$VERSION-android.apk"
       - uses: actions/upload-artifact@v4
         with: { name: android, path: 'turbokeep-*-android.apk', retention-days: 1 }

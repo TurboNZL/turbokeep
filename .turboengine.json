@@ -1,7 +1,7 @@
 {
   "engine": {
     "repo": "TurboNZL/turboengine",
-    "ref": "0ea7f79"
+    "ref": "2096720"
   },
   "modules": [
     "release-pipeline",
@@ -21,7 +21,8 @@
     "tag-tree",
     "engine-sync",
     "droid-auto-hook",
-    "self-hosted-server"
+    "self-hosted-server",
+    "compose-kit"
   ],
   "themes": "on",
   "moved": {},

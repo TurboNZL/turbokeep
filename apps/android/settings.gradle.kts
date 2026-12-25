@@ -4,4 +4,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "turbokeep-android"
-include(":app")
+include(":app", ":kit")

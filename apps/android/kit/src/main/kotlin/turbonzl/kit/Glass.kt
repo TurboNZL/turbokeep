@@ -1,6 +1,6 @@
 // Liquid Glass, drawn by Backdrop (github.com/Kyant0/AndroidLiquidGlass): what is behind a bar is blurred, made vivid and bent at the bar's edge like a lens,
 // with a lit rim and a soft shadow. As Apple describes it, only what floats over the content is glass (bars, menus, sheets); the content itself stays quiet.
-package app.turbokeep.android.ui
+package turbonzl.kit
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
