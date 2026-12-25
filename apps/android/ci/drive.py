@@ -125,9 +125,9 @@ def swipe_up():
     adb("shell", "input", "swipe", "540", "1500", "540", "700", "400")
     time.sleep(1.5)
 
-for body in [{"title": "Water the plants", "onList": True}, {"title": "Ring the dentist", "text": "Ask about Friday", "onList": True, "dueDate": "2030-01-05T12:00:00.000Z"},
+for body in [{"title": "Long story", "text": "It begins. " + "And then some more of it. " * 60 + "The very end.", "onList": True, "percentDone": 0.4},
+             {"title": "Water the plants", "onList": True}, {"title": "Ring the dentist", "text": "Ask about Friday", "onList": True, "dueDate": "2030-01-05T12:00:00.000Z"},
              {"title": "Book flights", "onList": True, "pinned": True}, {"title": "Sales figures", "text": "# Up\n\n- north **12%**\n- south 3%", "noteType": "markdown", "onList": False, "tags": ["work.reports"]},
-             {"title": "Long story", "text": "It begins. " + "And then some more of it. " * 60 + "The very end.", "onList": True, "percentDone": 0.4},
              {"title": "Paint the fence", "onList": True, "tags": ["home"]}, {"title": "Old idea", "onList": False, "trashed": True}]:
     api("POST", "/api/notes", body)
 api("PATCH", "/api/tags", {"title": "work.reports", "emoji": "📈", "color": "2f80ed"})
@@ -268,6 +268,7 @@ tap("Home", exact=True, wait=3)
 start("-n", f"{APP}/{CODE}.MainActivity", "--es", "path", "/home", wait=5)
 adb("shell", "svc", "wifi", "disable"); adb("shell", "svc", "data", "disable")
 time.sleep(4)
+swipe_up()
 tap("Edit Long story", wait=2)
 check("a long note opens whole without the server", any("The very end." in n.get("text", "") for n in nodes()))
 adb("shell", "svc", "wifi", "enable"); adb("shell", "svc", "data", "enable")

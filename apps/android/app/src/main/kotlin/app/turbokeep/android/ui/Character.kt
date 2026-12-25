@@ -210,7 +210,7 @@ fun Mark(on: Boolean) {
                 Box(Modifier.size(28.dp).graphicsLayer { val s = 0.5f + 0.5f * grow; scaleX = s; scaleY = s; alpha = (grow * 3f).coerceIn(0f, 1f) }.morph(MaterialShapes.Square, MaterialShapes.Cookie9Sided, p.accent, { 120f * grow }) { grow }, contentAlignment = Alignment.Center) { Icon(Icons.Filled.Check, null, Modifier.size(18.dp), tint = p.accentInk) }
             }
             l.glass -> {
-                Box(Modifier.size(23.dp).glassy(shape, strength = 1.4f))
+                Box(Modifier.size(23.dp).glassy(shape, strength = 1.4f).border(1.dp, if (p.dark) Color.White.copy(alpha = 0.30f) else Color.Black.copy(alpha = 0.28f), shape))
                 Box(Modifier.size(23.dp).graphicsLayer { scaleX = grow; scaleY = grow; alpha = grow.coerceIn(0f, 1f) }.glassy(shape, tint = p.accent), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Check, null, Modifier.size(17.dp), tint = p.accentInk) }
             }
             else -> {
