@@ -63,7 +63,7 @@ class Goo(private val from: Rect, var panel: Rect, private val corner: Float, pr
     /** everything the glass can cover on its way */
     val room: Rect get() { val m = 60 * d; return Rect(min(from.left, panel.left) - m, min(from.top, panel.top) - m, max(from.right, panel.right) + m, max(from.bottom, panel.bottom) + m) }
 
-    private suspend fun frames(each: (Float) -> Boolean) { var last = withFrameNanos { it }; while (true) { val now = withFrameNanos { it }; val dt = min((now - last) / 1e9f, 1 / 30f); last = now; if (!each(dt)) return } }
+    private suspend fun frames(each: (Float) -> Boolean) { var last = withFrameNanos { it }; while (true) { val now = withFrameNanos { it }; val dt = min((now - last) / 1e9f, 1 / 15f); last = now; if (!each(dt)) return } }
 
     /** `still`: the phone is set to show no motion */
     suspend fun open(still: Boolean = false) {

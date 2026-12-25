@@ -231,7 +231,7 @@ tap("Back", exact=True)
 x, y = find("Buy milk", exact=True)
 adb("shell", "input", "swipe", str(x), str(y), str(x), str(y), "900")
 time.sleep(1.5)
-check("holding an item opens its menu", on_screen("Move to the bin"))
+check("holding an item opens its menu", any(on_screen("Move to the bin") for _ in range(4)))  # a slow emulator is still fading the last rows in
 shot("4-hold-menu")
 film("film-shut", 20, 1500)
 
@@ -313,6 +313,7 @@ check("Show all makes the tags a screen of their own", on_screen("Back") and not
 tap("Back", exact=True, wait=3)
 check("and Back leaves it", not on_screen("Back") and on_screen("Buy milk"))
 tap("Tags", exact=True)
+find("– reports"); time.sleep(2)  # the sheet has to have come to rest, or the swipe starts where it was
 y = find("– reports")[1]
 adb("shell", "input", "swipe", "540", str(y), "540", str(y - 900), "500")
 time.sleep(3)
