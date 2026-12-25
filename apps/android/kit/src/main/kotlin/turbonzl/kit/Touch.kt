@@ -3,8 +3,8 @@ package turbonzl.kit
 
 import kotlinx.coroutines.delay
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.runtime.rememberCoroutineScope
@@ -73,7 +73,8 @@ fun Modifier.held(group: Held, i: Int): Modifier {
             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             val turn = ++group.many
             group.at = i
-            try { waitForUpOrCancellation() } finally { scope.launch { delay(110); if (group.many == turn) group.at = -1 } }
+            // the button itself takes the touch, which must not end this; a page that starts to scroll does
+            try { do { val e = awaitPointerEvent(PointerEventPass.Final) } while (e.changes.any { it.pressed } && e.changes.none { it.isConsumed && it.positionChanged() }) } finally { scope.launch { delay(110); if (group.many == turn) group.at = -1 } }
         }
     }
 }

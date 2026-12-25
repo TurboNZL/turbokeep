@@ -150,7 +150,7 @@ half4 main(float2 p) {
     float d = (1.0 - sqrt(1.0 - t * t)) * bend.y;
     float3 b = ground.eval((at + p - d * g) * scale).rgb;
     b = clamp(mix(float3(dot(b, float3(0.213, 0.715, 0.072))), b, 1.5), 0.0, 1.0);
-    b = calm(b, dark, 0.45);
+    b = calm(b, dark, 0.34);
     if (tint.a > 0.0) b = mix(hue(b, float3(tint.rgb)), float3(tint.rgb), 0.75);
     b = mix(b, float3(fill.rgb), float(fill.a));
     float lit = abs(dot(g, float2(0.7071)));
