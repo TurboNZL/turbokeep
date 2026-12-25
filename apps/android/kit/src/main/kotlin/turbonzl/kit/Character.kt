@@ -290,6 +290,7 @@ fun OrderPill(label: String, up: Boolean, items: List<MenuItem>, change: String,
     val b by animateDpAsState(if (held.at == 1) 4.dp else mid, spring(dampingRatio = 0.6f, stiffness = 800f), label = "b")
     val way by animateFloatAsState(if (up) 0f else 180f, spring(dampingRatio = 0.6f, stiffness = 420f), label = "way")
     val flip by animateFloatAsState(if (open) 180f else 0f, spring(dampingRatio = 0.7f, stiffness = 500f), label = "open")
+    @Composable
     fun side(first: Boolean): Modifier {
         val shape = if (first) a.coerceAtLeast(0.dp).let { RoundedCornerShape(20.dp, it, it, 20.dp) } else b.coerceAtLeast(0.dp).let { RoundedCornerShape(it, 20.dp, 20.dp, it) }
         return if (l.expressive) Modifier.held(held, if (first) 0 else 1).clip(shape).background(if (first) p.ex.sc else p.ex.s2) else Modifier
