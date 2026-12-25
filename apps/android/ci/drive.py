@@ -366,6 +366,7 @@ film("film-more", *find("More", exact=True))
 shot("10-more-keyboard")
 back()  # puts the keyboard away
 back()
+tap("Ask about Friday")  # the keyboard again: letters sent without it arrive out of order
 adb("shell", "input", "keyevent", "123")  # to the end
 type_(" at noon")
 time.sleep(3)

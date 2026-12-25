@@ -68,9 +68,14 @@ class Goo(private val from: Rect, var panel: Rect, private val corner: Float, pr
     suspend fun open() {
         played.clear(); clock = 0f; out = 1f; rows = 0f; snapped = false
         frames { dt ->
-            open.step(1f, 11f, dt)
+            // in small steps, so that the neck is as strong on a phone that draws few pictures as on one that draws many
             val held = open.x < 0.1f
-            bridge.step(if (held) 1f else 0f, if (held) 28f else if (snapped) 16f else 5.6f, dt)
+            val steps = max(1, kotlin.math.ceil(dt / 0.006f).toInt())
+            repeat(steps) {
+                open.step(1f, 11f, dt / steps)
+                val holds = open.x < 0.1f
+                bridge.step(if (holds) 1f else 0f, if (holds) 28f else if (snapped) 16f else 5.6f, dt / steps)
+            }
             clock += dt
             if (open.x < 0.985f || bridge.x > 0.02f) played += floatArrayOf(clock, open.x, bridge.x)
             if (open.x > ROWS_AT) rows += dt / PACE * 1.2f
@@ -165,6 +170,8 @@ class Goo(private val from: Rect, var panel: Rect, private val corner: Float, pr
         close(many)
     }
     private fun side(outside: Float, inside: Float, y: Float): Float { var o = outside; var i = inside; repeat(11) { val m = (o + i) / 2; if (far(m, y) < 0f) i = m else o = m }; return i }
+
+    init { shape() } // there from its first picture: the button hides its own glass at once
 
     /** Bends what is behind at the edge of the whole shape, the neck too (Android 13 and later). `at`: where the picture starts in the window. */
     fun BackdropEffectScope.bend(at: Offset, high: Float, amount: Float) {
