@@ -39,15 +39,19 @@ data class Tag(val title: String, val emoji: String = "", val color: String = ""
 enum class Page(val label: String) { HOME("Home"), ARCHIVE("Archive"), BIN("Bin"), SETTINGS("Settings") }
 enum class Scope(val key: String, val label: String) { TASKS("list", "Tasks"), ALL("all", "All notes"), DUE("due", "Due soon") }
 /** the keys are the web client's (lib/settings.ts) */
-enum class Sort(val key: String) { MANUAL("manual"), NEWEST("newest"), OLDEST("oldest"), EDITED("edited"), STALE("edited-asc"), DUE("due"), DUE_LAST("due-desc"), TITLE("title"), TITLE_BACK("title-desc") }
-/** What a list can be sorted by, each both ways except your own order; `first` is the way you get when you pick it. */
-enum class SortBy(val label: String, val first: Sort, val other: Sort? = null, val firstWords: String = "", val otherWords: String = "") {
-    MANUAL("My order", Sort.MANUAL), ADDED("Date added", Sort.NEWEST, Sort.OLDEST, "Newest first", "Oldest first"), EDITED("Last edited", Sort.EDITED, Sort.STALE, "Latest first", "Longest ago first"),
+enum class Sort(val key: String) { MANUAL("manual"), MANUAL_BACK("manual-desc"), NEWEST("newest"), OLDEST("oldest"), EDITED("edited"), STALE("edited-asc"), DUE("due"), DUE_LAST("due-desc"), TITLE("title"), TITLE_BACK("title-desc") }
+/** What a list can be sorted by, each both ways; `first` is the way you get when you pick it. */
+enum class SortBy(val label: String, val first: Sort, val other: Sort, val firstWords: String, val otherWords: String) {
+    MANUAL("My order", Sort.MANUAL, Sort.MANUAL_BACK, "Top to bottom", "Bottom to top"), ADDED("Date added", Sort.NEWEST, Sort.OLDEST, "Newest first", "Oldest first"), EDITED("Last edited", Sort.EDITED, Sort.STALE, "Latest first", "Longest ago first"),
     DUE("Due date", Sort.DUE, Sort.DUE_LAST, "Soonest first", "Latest first"), TITLE("Title", Sort.TITLE, Sort.TITLE_BACK, "A to Z", "Z to A");
     companion object { fun of(s: Sort) = entries.first { s == it.first || s == it.other } }
 }
+/** your own order, either way round */
+val Sort.mine get() = this == Sort.MANUAL || this == Sort.MANUAL_BACK
 /** is the arrow pointing up (small to large)? */
-val Sort.up get() = this in setOf(Sort.OLDEST, Sort.STALE, Sort.DUE, Sort.TITLE)
+val Sort.up get() = this in setOf(Sort.MANUAL_BACK, Sort.OLDEST, Sort.STALE, Sort.DUE, Sort.TITLE)
+/** What swiping an item sideways does (Settings > Items). */
+enum class Swipe(val label: String) { NONE("Nothing"), ARCHIVE("Archive"), BIN("Move to the bin"), PIN("Pin"), EDIT("Edit"), TAGS("Tags"), DUE("Due date") }
 /** where tasks that carry a tag also show under it (Settings > Items) */
 enum class TasksInTags(val label: String) { NEVER("Nowhere (only notes sent to the tag)"), HOME("Just Home"), ARCHIVE("Just the Archive"), BOTH("Home and the Archive");
     fun on(p: Page) = this == BOTH || (this == HOME && p == Page.HOME) || (this == ARCHIVE && p == Page.ARCHIVE)
@@ -58,7 +62,7 @@ data class Filter(val page: Page = Page.HOME, val scope: Scope = Scope.TASKS, va
     /** each page and tab remembers its own order */
     val sortKey get() = (if (page == Page.ARCHIVE) "archive:" else "") + when { q.isNotEmpty() -> "search"; tag.isNotEmpty() -> "tag:$tag"; else -> scope.key }
     val dueSoon get() = page != Page.BIN && scope == Scope.DUE && tag.isEmpty() && q.isEmpty()
-    fun canReorder(sort: Sort) = page != Page.BIN && sort == Sort.MANUAL && q.isEmpty() && !dueSoon
+    fun canReorder(sort: Sort) = page != Page.BIN && sort.mine && q.isEmpty() && !dueSoon
 
     fun query(withTasks: Boolean): Map<String, String> = buildMap {
         put("excerpt", "1")
@@ -83,6 +87,7 @@ data class Filter(val page: Page = Page.HOME, val scope: Scope = Scope.TASKS, va
         dueSoon -> dueSoon(list)
         else -> list.sortedWith(compareByDescending<Note> { it.pinned }.then(when (sort) {
             Sort.MANUAL -> manualOrder
+            Sort.MANUAL_BACK -> manualOrder.reversed()
             Sort.NEWEST -> compareByDescending { it.createdAt }
             Sort.EDITED -> compareByDescending { it.updatedAt }
             Sort.OLDEST -> compareBy { it.createdAt }

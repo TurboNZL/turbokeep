@@ -72,6 +72,8 @@ class Store(private val app: Application) : AndroidViewModel(app) {
     var palette by mutableStateOf(prefs.palette.ifEmpty { firstPalette() }.let { if (it == "system") "purple" else it }); private set
     var pages by mutableStateOf(readPages()); private set
     var tasksInTags by mutableStateOf(runCatching { TasksInTags.valueOf(prefs.tasksInTags) }.getOrDefault(TasksInTags.NEVER)); private set
+    var swipeRight by mutableStateOf(runCatching { Swipe.valueOf(prefs.swipeRight) }.getOrDefault(Swipe.ARCHIVE)); private set
+    var swipeLeft by mutableStateOf(runCatching { Swipe.valueOf(prefs.swipeLeft) }.getOrDefault(Swipe.BIN)); private set
     var monoNotes by mutableStateOf(prefs.monoNotes); private set
     private var sorts by mutableStateOf(runCatching { JSONObject(prefs.sorts).let { o -> o.keys().asSequence().associateWith { o.getString(it) } } }.getOrDefault(emptyMap()))
 
@@ -99,6 +101,8 @@ class Store(private val app: Application) : AndroidViewModel(app) {
     /** what is typed in the add box; going up asks the box to take the keyboard */
     var draft by mutableStateOf("")
     var askFocus by mutableStateOf(0); private set
+    /** which of those the box has answered: it may only come on screen after it was asked (New, from Settings) */
+    var gaveFocus = 0
     val emoji = mutableStateMapOf<String, ImageBitmap>()
     var update by mutableStateOf(AppUpdater.state); private set
 
@@ -139,6 +143,7 @@ class Store(private val app: Application) : AndroidViewModel(app) {
         if (prefs.style.isEmpty()) { prefs.style = style; prefs.palette = palette; prefs.follow = follow }
         if (json != prefs.appLook) { prefs.appLook = json; WidgetRefresh.redrawAll(app) }
     }
+    fun chooseSwipe(right: Boolean, s: Swipe) { if (right) { swipeRight = s; prefs.swipeRight = s.name } else { swipeLeft = s; prefs.swipeLeft = s.name } }
     fun chooseMono(on: Boolean) { monoNotes = on; prefs.monoNotes = on }
     fun chooseTasksInTags(t: TasksInTags) { tasksInTags = t; prefs.tasksInTags = t.name; refresh() }
     private fun readPages(): List<Page> { val saved = prefs.pages.split(',').mapNotNull { n -> Page.entries.firstOrNull { it.name == n } }.distinct(); return saved + (Page.entries - saved.toSet()) }
@@ -320,8 +325,12 @@ class Store(private val app: Application) : AndroidViewModel(app) {
     fun drop(note: Note) {
         val ids = dragged ?: return
         val i = ids.indexOf(note.id)
-        val above = ids.getOrNull(i - 1); val below = ids.getOrNull(i + 1)
+        // turned round, what is above it on screen comes after it in your order
+        val back = sort(filter) == Sort.MANUAL_BACK
         val at = raw(filter).associateBy { it.id }
+        // pinned items have an order of their own
+        fun near(k: Int) = ids.getOrNull(k)?.takeIf { at[it]?.pinned == note.pinned }
+        val above = near(if (back) i + 1 else i - 1); val below = near(if (back) i - 1 else i + 1)
         val p = positionBetween(above?.let { at[it]?.position }, below?.let { at[it]?.position })
         if (p != null) place(note.copy(position = p))
         go("Could not move that") { a ->
@@ -354,6 +363,8 @@ class Store(private val app: Application) : AndroidViewModel(app) {
             catch (e: CancellationException) { throw e } catch (e: Exception) { drop(shown.id); if (draft.isEmpty()) draft = typed; say(e.message ?: "Could not add that") }
         }
     }
+    /** puts away what was typed without adding it */
+    fun discard() { val was = draft; draft = ""; if (was.isNotBlank()) say("Not added") { draft = was; askFocus++ } }
     private var growing = false
     /** the add box's text; a long one becomes an item with its editor open, and what is typed meanwhile goes with it */
     fun typeDraft(text: String) {

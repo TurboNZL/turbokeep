@@ -83,10 +83,10 @@ export function dueSoon(list: Note[], now = new Date()): Note[] {
 /** Each page and tab remembers its own order: the key says which one (a tag, a scope, the archive's own, a search). */
 export const sortKey = (f: HomeFilter, archive: boolean) => `${archive ? 'archive:' : ''}${f.q ? 'search' : f.tag ? `tag:${f.tag}` : f.scope}`;
 
-/** What a list can be sorted by. Each has two directions, except your own order; `first` is the one you get when you pick it. */
-export interface SortColumn { id: string; label: string; first: SortId; asc?: SortId; desc?: SortId; /** what the arrow says */ up?: string; down?: string }
+/** What a list can be sorted by. Each has two directions (your own order: as you made it, and turned round); `first` is the one you get when you pick it. */
+export interface SortColumn { id: string; label: string; first: SortId; asc: SortId; desc: SortId; /** what the arrow says */ up: string; down: string }
 export const SORT_COLUMNS: SortColumn[] = [
-  { id: 'manual', label: 'My order', first: 'manual' },
+  { id: 'manual', label: 'My order', first: 'manual', asc: 'manual', desc: 'manual-desc', up: 'Top to bottom', down: 'Bottom to top' },
   { id: 'created', label: 'Date added', first: 'newest', asc: 'oldest', desc: 'newest', up: 'Oldest first', down: 'Newest first' },
   { id: 'edited', label: 'Last edited', first: 'edited', asc: 'edited-asc', desc: 'edited', up: 'Longest ago first', down: 'Latest first' },
   { id: 'due', label: 'Due date', first: 'due', asc: 'due', desc: 'due-desc', up: 'Soonest first', down: 'Latest first' },
@@ -101,6 +101,7 @@ export const compareManual = (a: Note, b: Note) => Number(b.pinned) - Number(a.p
 export function sortNotes(list: Note[], sort: SortId): Note[] {
   const by: Record<SortId, (a: Note, b: Note) => number> = {
     manual: compareManual,
+    'manual-desc': (a, b) => compareManual(b, a),
     newest: (a, b) => b.createdAt.localeCompare(a.createdAt),
     edited: (a, b) => b.updatedAt.localeCompare(a.updatedAt),
     oldest: (a, b) => a.createdAt.localeCompare(b.createdAt),
@@ -114,7 +115,7 @@ export function sortNotes(list: Note[], sort: SortId): Note[] {
 }
 
 /** Dragging only makes sense while the list is in your own order and shows one whole pile (not search results). */
-export const canReorder = (sort: SortId, f: HomeFilter) => sort === 'manual' && !f.q && f.scope !== 'due';
+export const canReorder = (sort: SortId, f: HomeFilter) => (sort === 'manual' || sort === 'manual-desc') && !f.q && f.scope !== 'due';
 
 /** The position a note dropped between two others gets (the server does the same sum and renumbers when the gap is too small). */
 export function positionBetween(above?: number, below?: number): number | null {

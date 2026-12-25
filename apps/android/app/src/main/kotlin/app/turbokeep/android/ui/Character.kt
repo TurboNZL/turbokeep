@@ -45,8 +45,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -102,14 +100,15 @@ fun Modifier.enter(entrance: Entrance, i: Int): Modifier {
 
 // ---- Liquid Glass: controls inside a page ----
 
-fun DrawScope.sheen(dark: Boolean) = drawRect(if (dark) Brush.linearGradient(0f to Color.White.copy(alpha = 0.14f), 0.44f to Color.White.copy(alpha = 0.015f), 1f to Color.White.copy(alpha = 0.06f)) else Brush.linearGradient(0f to Color.White.copy(alpha = 0.6f), 0.46f to Color.White.copy(alpha = 0.1f), 1f to Color.White.copy(alpha = 0.32f)))
+fun DrawScope.sheen(dark: Boolean) = drawRect(if (dark) Brush.linearGradient(0f to Color.White.copy(alpha = 0.06f), 0.44f to Color.White.copy(alpha = 0.005f), 1f to Color.White.copy(alpha = 0.03f)) else Brush.linearGradient(0f to Color.White.copy(alpha = 0.6f), 0.46f to Color.White.copy(alpha = 0.1f), 1f to Color.White.copy(alpha = 0.32f)))
 
 /**
  * A glass control inside a page: a sheen, a lit edge, and light that starts under the finger and spreads. It does not look through itself: the engine gave that
- * up for buttons too, since a blur for each of them on a page is what makes glass slow. `tint`: only what matters most is coloured.
+ * up for buttons too, since a blur for each of them on a page is what makes glass slow. It is tinted with the theme's own surface, never with white in the dark.
+ * `tint`: only what matters most is coloured; `wash`: see-through colour, for what is chosen.
  */
 @Composable
-fun Modifier.glassy(shape: Shape, source: InteractionSource? = null, tint: Color? = null, strength: Float = 1f): Modifier {
+fun Modifier.glassy(shape: Shape, source: InteractionSource? = null, tint: Color? = null, strength: Float = 1f, wash: Color? = null): Modifier {
     val p = LocalPalette.current
     var at by remember { mutableStateOf(Offset.Zero) }
     val lit = remember { Animatable(0f) }
@@ -122,12 +121,13 @@ fun Modifier.glassy(shape: Shape, source: InteractionSource? = null, tint: Color
             }
         }
     }
-    val rim = if (p.dark) listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.22f)) else listOf(Color.White, Color.Black.copy(alpha = 0.07f), Color.Black.copy(alpha = 0.10f))
+    val light = if (tint != null) Color.White else if (p.dark) p.accent.mix(Color.White, 0.35f) else p.accent
+    val rim = if (p.dark) listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.07f), Color.White.copy(alpha = 0.16f)) else listOf(Color.White, Color.Black.copy(alpha = 0.07f), Color.Black.copy(alpha = 0.10f))
     return clip(shape).drawBehind {
-        if (tint != null) drawRect(Brush.linearGradient(listOf(tint.copy(alpha = 0.96f), tint.copy(alpha = 0.72f)))) else drawRect(Color.White.copy(alpha = (if (p.dark) 0.10f else 0.55f) * strength))
+        if (tint != null) drawRect(Brush.linearGradient(listOf(tint.copy(alpha = 0.96f), tint.copy(alpha = 0.72f)))) else drawRect(wash ?: if (p.dark) p.surface.copy(alpha = (0.50f * strength).coerceAtMost(0.8f)) else Color.White.copy(alpha = (0.5f * strength).coerceAtMost(0.9f)))
         sheen(p.dark)
         val g = lit.value
-        if (g > 0f) drawRect(Brush.radialGradient(listOf(Color.White.copy(alpha = (if (p.dark) 0.42f else 0.75f) * g), Color.White.copy(alpha = 0.10f * g), Color.Transparent), at, size.maxDimension * (0.35f + 0.65f * g)))
+        if (g > 0f) drawRect(Brush.radialGradient(listOf(light.copy(alpha = (if (p.dark) 0.42f else 0.5f) * g), light.copy(alpha = 0.10f * g), light.copy(alpha = 0f)), at, size.maxDimension * (0.35f + 0.65f * g)))
     }.border(1.dp, Brush.verticalGradient(rim), shape)
 }
 
@@ -182,7 +182,7 @@ fun Segments(items: List<Seg>, modifier: Modifier = Modifier) {
             val on = items.indexOfFirst { it.on }
             val at by animateDpAsState(maxWidth * (items.take(on.coerceAtLeast(0)).sumOf { it.wide.toDouble() }.toFloat() / all), spring(dampingRatio = 0.72f, stiffness = 420f), label = "at")
             val wide by animateDpAsState(maxWidth * ((items.getOrNull(on)?.wide ?: 1f) / all), spring(dampingRatio = 0.6f, stiffness = 420f), label = "wide")
-            if (on >= 0) Box(Modifier.offset(x = at).width(wide.coerceAtLeast(0.dp)).fillMaxHeight().glassy(RoundedCornerShape(100.dp), strength = 1.5f))
+            if (on >= 0) Box(Modifier.offset(x = at).width(wide.coerceAtLeast(0.dp)).fillMaxHeight().glassy(RoundedCornerShape(100.dp), wash = p.accent.copy(alpha = if (p.dark) 0.34f else 0.22f)))
             Row(Modifier.fillMaxSize()) {
                 for (s in items) {
                     val source = remember { MutableInteractionSource() }
@@ -240,23 +240,23 @@ fun <T> Choices(all: List<T>, chosen: T, label: (T) -> String, choose: (T) -> Un
     }
 }
 
-/** The order of a list as one small control, as on the web: what to sort by, joined to the direction. */
+/** The order of a list as one small control, as on the web: what to sort by, joined to the button that turns it round. */
 @Composable
 fun SortControl(sort: Sort, choose: (Sort) -> Unit) {
     val p = LocalPalette.current
     val l = LocalLook.current
     val menus = LocalMenus.current
-    var at by remember { mutableStateOf(Offset.Zero) }
+    val spot = remember { Spot() }
     val by = SortBy.of(sort)
     val other = if (sort == by.first) by.other else by.first
-    val words = if (other == null) "Your own order" else if (sort == by.first) by.firstWords else by.otherWords
+    val words = if (sort == by.first) by.firstWords else by.otherWords
     val left = remember { MutableInteractionSource() }
     val right = remember { MutableInteractionSource() }
     val open = menus.open?.key == "sort"
     val tight by left.collectIsPressedAsState()
     val tight2 by right.collectIsPressedAsState()
     val mid by animateDpAsState(if (open || tight || tight2) 4.dp else 8.dp, spring(dampingRatio = 0.6f, stiffness = 800f), label = "mid")
-    val m = if (other == null) 20.dp else mid.coerceAtLeast(0.dp)
+    val m = mid.coerceAtLeast(0.dp)
     val turn by animateFloatAsState(if (sort.up) 0f else 180f, spring(dampingRatio = 0.6f, stiffness = 420f), label = "way")
     val flip by animateFloatAsState(if (open) 180f else 0f, spring(dampingRatio = 0.7f, stiffness = 500f), label = "open")
     fun side(first: Boolean): Modifier {
@@ -265,16 +265,49 @@ fun SortControl(sort: Sort, choose: (Sort) -> Unit) {
     }
     val line = l.tonalLine(p)
     val r = RoundedCornerShape(minOf(l.control, 20.dp))
-    val whole = when { l.expressive -> Modifier; l.glass -> Modifier.glassy(r, left); else -> Modifier.clip(r).background(l.tonal(p)).then(if (line != null) Modifier.border(1.dp, line, r) else Modifier) }
-    Row(Modifier.height(38.dp).then(whole), horizontalArrangement = Arrangement.spacedBy(if (l.expressive) 2.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.onGloballyPositioned { at = it.positionInRoot() + Offset(0f, it.size.height + 6f) }.fillMaxHeight().then(side(true)).clickable(left, null, role = Role.DropdownList) { menus.open = MenuSpec(at, SortBy.entries.map { s -> MenuItem(s.label, on = s == by) { if (s != by) choose(s.first) } }, key = "sort") }.semantics { contentDescription = "Change the order" }.padding(start = 14.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(by.label, style = MaterialTheme.typography.labelLarge, color = if (l.expressive) p.ex.onSc else p.fg, maxLines = 1)
-            Glyph(R.drawable.ic_l_chevron_down, null, Modifier.size(16.dp).graphicsLayer { rotationZ = flip }, if (l.expressive) p.ex.onSc else p.muted)
+    val whole = when { l.expressive -> Modifier; l.glass -> Modifier.lent("sort").glassy(r, left); else -> Modifier.clip(r).background(l.tonal(p)).then(if (line != null) Modifier.border(1.dp, line, r) else Modifier) }
+    val ink = if (l.expressive) p.ex.onSc else p.fg
+    val name: @Composable (Modifier) -> Unit = { m2 ->
+        Row(m2.padding(start = 14.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(by.label, style = MaterialTheme.typography.labelLarge, color = ink, maxLines = 1)
+            Glyph(R.drawable.ic_l_chevron_down, null, Modifier.size(16.dp).graphicsLayer { rotationZ = flip }, if (l.expressive) ink else p.muted)
         }
-        if (other != null) {
-            if (!l.expressive) Box(Modifier.width(1.dp).height(20.dp).background(p.fg.copy(alpha = 0.18f)))
-            Box(Modifier.fillMaxHeight().width(42.dp).then(side(false)).clickable(right, null, role = Role.Button) { choose(other) }.semantics { contentDescription = "$words: turn round" }, contentAlignment = Alignment.Center) { Glyph(R.drawable.ic_l_arrow_up, null, Modifier.size(17.dp).graphicsLayer { rotationZ = turn }, if (l.expressive) p.ex.onSc else p.fg) }
+    }
+    val arrow: @Composable () -> Unit = {
+        if (!l.expressive) Box(Modifier.width(1.dp).height(20.dp).background(p.fg.copy(alpha = 0.18f)))
+        Box(Modifier.width(42.dp).fillMaxHeight(), contentAlignment = Alignment.Center) { Glyph(R.drawable.ic_l_arrow_up, null, Modifier.size(17.dp).graphicsLayer { rotationZ = turn }, ink) }
+    }
+    Row(Modifier.spot(spot).height(38.dp).then(whole), horizontalArrangement = Arrangement.spacedBy(if (l.expressive) 2.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
+        name(Modifier.fillMaxHeight().then(side(true)).clickable(left, null, role = Role.DropdownList) {
+            menus.open = MenuSpec(spot.rect, SortBy.entries.map { s -> MenuItem(s.label, on = s == by) { if (s != by) choose(s.first) } }, key = "sort", glassy = true, face = { Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) { name(Modifier); arrow() } })
+        }.semantics { contentDescription = "Change the order" })
+        Row(Modifier.fillMaxHeight().then(side(false)).clickable(right, null, role = Role.Button) { choose(other) }.semantics { contentDescription = "$words: turn round" }, verticalAlignment = Alignment.CenterVertically) { arrow() }
+    }
+}
+
+/** One choice of a few on a line of its own: what it is about, and a button that opens the menu of the style. */
+@Composable
+fun <T> Pick(label: String, all: List<T>, chosen: T, name: (T) -> String, icon: (T) -> Int?, choose: (T) -> Unit) {
+    val p = LocalPalette.current
+    val l = LocalLook.current
+    val menus = LocalMenus.current
+    val spot = remember { Spot() }
+    val source = remember { MutableInteractionSource() }
+    val key = "pick:$label"
+    val line = l.tonalLine(p)
+    val r = RoundedCornerShape(minOf(l.control, 20.dp))
+    val ink = if (l.expressive) p.ex.onSc else p.fg
+    val face: @Composable () -> Unit = {
+        Row(Modifier.fillMaxHeight().padding(start = 14.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            icon(chosen)?.let { Glyph(it, null, Modifier.size(16.dp), ink) }
+            Text(name(chosen), style = MaterialTheme.typography.labelLarge, color = ink, maxLines = 1)
+            Glyph(R.drawable.ic_l_chevron_down, null, Modifier.size(16.dp), if (l.expressive) ink else p.muted)
         }
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Box(Modifier.spot(spot).squeeze(source, 0.95f).height(40.dp).then(if (l.glass) Modifier.lent(key).glassy(r, source) else Modifier.clip(r).background(if (l.expressive) p.ex.sc else l.tonal(p)).then(if (line != null) Modifier.border(1.dp, line, r) else Modifier))
+            .clickable(source, null, role = Role.DropdownList) { menus.open = MenuSpec(spot.rect, all.map { t -> MenuItem(name(t), on = t == chosen, icon = icon(t)) { choose(t) } }, key = key, glassy = true, face = face) }.semantics { contentDescription = "$label: ${name(chosen)}" }) { face() }
     }
 }
 
@@ -319,19 +352,4 @@ fun Blank(@DrawableRes icon: Int, text: String) {
         }
         Text(text, color = p.muted, style = MaterialTheme.typography.bodyLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
-}
-
-/** A question or a small form in a window of the style's own. */
-@Composable
-fun Ask(onDismiss: () -> Unit, title: String? = null, @DrawableRes icon: Int? = null, bad: Boolean = false, confirm: @Composable () -> Unit, dismiss: String = "Cancel", content: @Composable () -> Unit) {
-    val p = LocalPalette.current
-    val l = LocalLook.current
-    val shape = RoundedCornerShape(if (l.glass) 34.dp else if (l.expressive) 32.dp else l.card)
-    AlertDialog(
-        onDismissRequest = onDismiss, shape = shape,
-        containerColor = when { l.expressive -> p.ex.s2; l.glass -> p.surface.copy(alpha = 0.95f); else -> l.menuFill(p) }, tonalElevation = 0.dp,
-        modifier = if (l.glass) Modifier.rim(p.dark, shape) else l.menuLine(p)?.let { Modifier.border(1.dp, it, shape) } ?: Modifier,
-        icon = if (icon != null && l.expressive) ({ Badge(if (bad) MaterialShapes.SoftBurst else MaterialShapes.Cookie9Sided, if (bad) p.bad.copy(alpha = 0.26f) else p.ex.pc, 72.dp) { Glyph(icon, null, Modifier.size(30.dp), if (bad) p.bad else p.ex.onPc) } }) else null,
-        title = title?.let { { Text(it) } }, text = content, confirmButton = confirm, dismissButton = { KButton(dismiss, onClick = onDismiss) },
-    )
 }

@@ -23,8 +23,8 @@ export function Dialog({ title, onClose, children, wide }: { title: string; onCl
   return createPortal(
     <div className="fixed inset-0 z-[80] flex items-start justify-center overflow-y-auto bg-black/50 p-3 md:p-8" onMouseDown={(e) => e.target === e.currentTarget && close.current()}>
       <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className={`bt-window tk-pop my-auto w-full outline-none ${wide ? 'max-w-3xl' : 'max-w-xl'}`}>
-        <div className="bt-titlebar flex items-center justify-between px-4 py-2.5"><h2 className="text-sm font-semibold">{title}</h2><button type="button" className="bt-close" aria-label="Close" onClick={() => close.current()}><X size={16} /></button></div>
-        <div className="bt-body space-y-4 p-4">{children}</div>
+        <div className="bt-titlebar flex items-center justify-between gap-3"><h2 className="min-w-0 break-words">{title}</h2><button type="button" className="bt-close" aria-label="Close" onClick={() => close.current()}><X size={16} /></button></div>
+        <div className="tk-body bt-body space-y-4">{children}</div>
       </div>
     </div>, document.body);
 }

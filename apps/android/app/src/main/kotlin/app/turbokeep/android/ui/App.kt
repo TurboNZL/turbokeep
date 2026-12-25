@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -119,6 +120,7 @@ private fun Main(store: Store) {
 private fun Shell(store: Store, shared: SharedTransitionScope, visibility: AnimatedVisibilityScope) {
     val behind = rememberLayerBackdrop()
     val menus = remember { Menus() }
+    val layers = remember { Layers() }
     val nowhere = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     var adding by remember { mutableStateOf(false) }
@@ -131,10 +133,12 @@ private fun Shell(store: Store, shared: SharedTransitionScope, visibility: Anima
     var bottom by remember { mutableIntStateOf(0) }
     val typing = WindowInsets.isImeVisible
     if (look.glass) LaunchedEffect(Unit) { GlassStage.open() }
-    CompositionLocalProvider(LocalMenus provides menus) { Box(Modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalMenus provides menus, LocalLayers provides layers) { Box(Modifier.fillMaxSize()) {
         // clearing the focus would only give it to the first field on the screen: it goes here instead
         Box(Modifier.size(0.dp).focusRequester(nowhere).focusable())
-        Box(Modifier.fillMaxSize().layerBackdrop(behind).wash()) {
+        // under a sheet or a question the page cannot be reached, by a screen reader either
+        val under = if (layers.all.any { !it.leaving }) Modifier.clearAndSetSemantics { } else Modifier
+        Box(Modifier.fillMaxSize().then(under).layerBackdrop(behind).wash()) {
             val room = with(density) { PaddingValues(start = 12.dp, end = 12.dp, top = top.toDp() + 8.dp, bottom = bottom.toDp() + 12.dp) }
             // a page slides in from the side it sits on in the bar below
             AnimatedContent(store.page, label = "page", transitionSpec = {
@@ -146,8 +150,11 @@ private fun Shell(store: Store, shared: SharedTransitionScope, visibility: Anima
         val bg = LocalPalette.current.bg
         Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars.add(WindowInsets(top = 14.dp))).background(Brush.verticalGradient(0f to bg.copy(alpha = 0.92f), 0.6f to bg.copy(alpha = 0.75f), 1f to bg.copy(alpha = 0f))))
         if (look.grouped) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(with(density) { bottom.toDp() } + 18.dp).background(Brush.verticalGradient(0f to bg.copy(alpha = 0f), 0.22f to bg, 1f to bg)))
-        TopBar(store, behind, nowhere, adding, { if (adding && typing) rest() else store.compose() }, Modifier.align(Alignment.TopCenter).onSizeChanged { top = it.height })
-        Column(Modifier.align(Alignment.BottomCenter).onSizeChanged { bottom = it.height }.imePadding().then(if (typing || attached) Modifier else Modifier.navigationBarsPadding()).then(if (attached) Modifier else Modifier.padding(start = if (look.grouped) 8.dp else 12.dp, end = if (look.grouped) 8.dp else 12.dp, bottom = 8.dp)), verticalArrangement = Arrangement.spacedBy(if (look.grouped) 2.dp else 8.dp)) {
+        // tapping beside the box adds what you wrote; the cross throws it away
+        val writing = adding && (typing || store.draft.isNotBlank())
+        if (writing) Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Add it") { store.add(); rest() })
+        TopBar(store, behind, nowhere, writing, { if (writing) { store.discard(); rest() } else store.compose() }, Modifier.align(Alignment.TopCenter).then(under).onSizeChanged { top = it.height })
+        Column(Modifier.align(Alignment.BottomCenter).then(under).onSizeChanged { bottom = it.height }.imePadding().then(if (typing || attached) Modifier else Modifier.navigationBarsPadding()).then(if (attached) Modifier else Modifier.padding(start = if (look.grouped) 8.dp else 12.dp, end = if (look.grouped) 8.dp else 12.dp, bottom = 8.dp)), verticalArrangement = Arrangement.spacedBy(if (look.grouped) 2.dp else 8.dp)) {
             val inset = if (attached) Modifier.padding(horizontal = 8.dp) else Modifier
             Box(inset.then(if (look.grouped) Modifier.padding(bottom = 6.dp) else Modifier)) { NoticeBar(store, behind) }
             val f = store.filter
@@ -155,6 +162,7 @@ private fun Shell(store: Store, shared: SharedTransitionScope, visibility: Anima
             // with the keyboard up, what you are typing gets the room
             if (!typing) TabBar(store, behind)
         }
+        LayerHost(layers, behind)
         MenuHost(menus, behind)
     } }
 }
@@ -276,9 +284,9 @@ private fun TopBar(store: Store, behind: LayerBackdrop, nowhere: FocusRequester,
 @Composable
 private fun Composer(store: Store, behind: LayerBackdrop, modifier: Modifier, joined: Boolean, onFocus: (Boolean) -> Unit) {
     val ask = remember { FocusRequester() }
-    var asked by remember { mutableIntStateOf(store.askFocus) }
+    val keyboard = LocalSoftwareKeyboardController.current
     var picking by remember { mutableStateOf(false) }
-    LaunchedEffect(store.askFocus) { if (store.askFocus != asked) { asked = store.askFocus; ask.requestFocus() } }
+    LaunchedEffect(store.askFocus) { if (store.askFocus != store.gaveFocus) { store.gaveFocus = store.askFocus; withFrameNanos { }; ask.requestFocus(); keyboard?.show() } }
     val tag = store.filter.tag
     val l = LocalLook.current
     val shape = if (joined) RoundedCornerShape(28.dp, 28.dp, 8.dp, 8.dp) else null

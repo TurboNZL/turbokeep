@@ -19,10 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
@@ -51,11 +48,12 @@ fun Editor(store: Store, open: Open, shared: SharedTransitionScope, visibility: 
     val p = LocalPalette.current
     val behind = rememberLayerBackdrop()
     val menus = remember { Menus() }
+    val layers = remember { Layers() }
     val density = LocalDensity.current
     var top by remember { mutableIntStateOf(0) }
     var picking by remember { mutableStateOf<Boolean?>(null) } // true: send to the tags chosen
     var dating by remember { mutableStateOf(false) }
-    var more by remember { mutableStateOf(Offset.Zero) }
+    val more = remember { Spot() }
     var sure by remember { mutableStateOf(false) }
     val n = open.note
     val ready = open.saver != null // typing waits until the whole note is here, or a preview would be saved over it
@@ -68,7 +66,7 @@ fun Editor(store: Store, open: Open, shared: SharedTransitionScope, visibility: 
         // the widget's "Send to tags": an item that has tags goes straight to them, one without asks which
         if (open.pickTags) open.note?.let { if (it.tags.isEmpty()) picking = true else if (it.onList) store.setTags(it, it.tags, send = true) }
     }
-    with(shared) {
+    CompositionLocalProvider(LocalMenus provides menus, LocalLayers provides layers) { with(shared) {
         Box(Modifier.fillMaxSize().sharedBounds(rememberSharedContentState(open.id), visibility, boundsTransform = { _, _ -> spring(dampingRatio = 0.9f, stiffness = 900f) }, resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds).background(p.bg)) {
             Box(Modifier.fillMaxSize().layerBackdrop(behind).wash()) {
                 if (n == null) Loading(Modifier.align(Alignment.Center).size(40.dp))
@@ -123,14 +121,16 @@ fun Editor(store: Store, open: Open, shared: SharedTransitionScope, visibility: 
                         IconKey(R.drawable.ic_l_circle_check, if (n.archived) "Unarchive" else "Archive", size = 48.dp, on = done, bare = l.glass, ink = if (l.glass) (if (done) p.accent else p.fg) else null, shape = s(inner)) { store.toggleDone(n) }
                         IconKey(R.drawable.ic_l_trash_2, "Move to the bin", size = 48.dp, bare = l.glass, ink = if (l.glass) p.fg else null, shape = s(inner)) { store.bin(n) }
                     }
-                    IconKey(R.drawable.ic_l_ellipsis, "More", Modifier.onGloballyPositioned { more = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height.toFloat()) }, size = 48.dp, bare = l.glass, ink = if (l.glass) p.fg else null, shape = s(if (n.trashed) RoundedCornerShape(24.dp) else last)) { menus.open = MenuSpec(more, listOf(MenuItem("Copy link", icon = R.drawable.ic_l_link_2) { store.copyLink(n) }, MenuItem("Download", icon = R.drawable.ic_l_download) { store.download(n) })) }
+                    IconKey(R.drawable.ic_l_ellipsis, "More", Modifier.spot(more).lent("more"), size = 48.dp, bare = l.glass, ink = if (l.glass) p.fg else null, shape = s(if (n.trashed) RoundedCornerShape(24.dp) else last)) { menus.open = MenuSpec(more.rect, listOf(MenuItem("Copy link", icon = R.drawable.ic_l_link_2) { store.copyLink(n) }, MenuItem("Download", icon = R.drawable.ic_l_download) { store.download(n) }), key = "more", face = { Glyph(R.drawable.ic_l_ellipsis, null, Modifier.size(22.dp), p.fg) }) }
                 }
             }
             Box(Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(12.dp)) { NoticeBar(store, behind) }
+            LayerHost(layers, behind)
             MenuHost(menus, behind)
         }
     }
     picking?.let { send -> n?.let { note -> TagPicker(store, note.tags, send, onDismiss = { picking = null }) { picking = null; store.setTags(note, it, send) } } }
     if (dating && n != null) DuePicker(n, { dating = false }) { store.setDue(n, it) }
     if (sure && n != null) Confirm("Delete “${n.name}” for good?", "Delete", { sure = false }) { store.deleteForever(n) }
+    }
 }

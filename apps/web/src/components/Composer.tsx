@@ -18,6 +18,8 @@ export const PHONE_LONG = 80;
 
 /** The Add button elsewhere in the app asks for the focus with this (it works from Settings too: the request waits until Home is on screen). */
 let wanted = false;
+/** The cross on the Add button: what was typed is not added. */
+export function stopCompose() { window.dispatchEvent(new Event('tk:discard')); }
 export function requestCompose() { wanted = true; window.dispatchEvent(new Event('tk:compose')); }
 
 /**
@@ -32,6 +34,7 @@ export function Composer({ tag, autoFocus, onAdded, onPopup, onOpen }: { tag?: s
   const [text, setText] = useState('');
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [inside, setInside] = useState(false), [asked, setAsked] = useState(false); // the cursor is in the box; New put it there
   const box = useRef<HTMLDivElement>(null);
   const titleEl = useRef<HTMLTextAreaElement>(null);
   const textEl = useRef<HTMLTextAreaElement>(null);
@@ -45,11 +48,27 @@ export function Composer({ tag, autoFocus, onAdded, onPopup, onOpen }: { tag?: s
   const pressing = useRef(false);
 
   useEffect(() => {
-    const focus = () => { if (wanted) { wanted = false; titleEl.current?.focus(); titleEl.current?.scrollIntoView({ block: 'nearest' }); } };
+    const focus = () => { if (wanted) { wanted = false; setAsked(true); titleEl.current?.focus(); titleEl.current?.scrollIntoView({ block: 'nearest' }); } };
     focus();
     window.addEventListener('tk:compose', focus);
     return () => window.removeEventListener('tk:compose', focus);
   }, []);
+
+  // the Add button blossoms into a cross while something is being added: after New, or once you typed. The cross throws the text away; leaving the box in any other way keeps it
+  const setAdding = useStore((s) => s.setAdding);
+  const adding = (inside && (asked || !wide)) || !!title.trim() || !!text.trim();
+  useEffect(() => { setAdding(adding); }, [adding, setAdding]);
+  useEffect(() => () => setAdding(false), [setAdding]);
+  useEffect(() => {
+    const discard = () => {
+      const was = { ...draft.current }, put = (d: { title: string; text: string }) => { draft.current = d; setTitle(d.title); setText(d.text); };
+      put({ title: '', text: '' }); auto.current = false; setAsked(false);
+      (document.activeElement as HTMLElement | null)?.blur();
+      if (was.title.trim() || was.text.trim()) toast('Not added', { action: { label: 'Undo', run: () => { put(was); titleEl.current?.focus(); } } });
+    };
+    window.addEventListener('tk:discard', discard);
+    return () => window.removeEventListener('tk:discard', discard);
+  }, [toast]);
 
   /** Keep views: the first letter makes the item and opens it at once (with the cursor after that letter in its title) */
   const popping = useRef(false);
@@ -99,7 +118,8 @@ export function Composer({ tag, autoFocus, onAdded, onPopup, onOpen }: { tag?: s
     // except while a finger or the mouse is still pressing something inside it (Safari does not focus a button that is clicked, so relatedTarget is empty then)
     <div ref={box} className="card tk-compose space-y-2 p-3 max-md:fixed max-md:inset-x-2 max-md:z-30 max-md:shadow-2xl" style={{ bottom: 'calc(var(--dock-h, 0px) + 0.5rem)' }}
       onPointerDownCapture={() => { pressing.current = true; }} onPointerUpCapture={() => window.setTimeout(() => { pressing.current = false; }, 0)}
-      onBlur={(e) => { if (!box.current?.contains(e.relatedTarget as Node) && !pickingRef.current && !pressing.current) void commit(); }}>
+      onFocus={() => setInside(true)}
+      onBlur={(e) => { if (!box.current?.contains(e.relatedTarget as Node)) { setInside(false); setAsked(false); } if (!box.current?.contains(e.relatedTarget as Node) && !pickingRef.current && !pressing.current) void commit(); }}>
       <div className="flex items-center gap-2">
         <AutoText ref={titleEl} className="input !min-h-11 max-h-48 flex-1 resize-none !py-2.5 !text-base" aria-label="Add something" placeholder={tag ? `Add to ${tag.split('.').pop()}…` : 'Add something…'} value={title} autoFocus={autoFocus}
           enterKeyHint="done" autoComplete="off" onPaste={(e) => { const t = e.clipboardData.getData('text/plain'); if ((onPopup || phoneLong(title + t)) && ((!title && !text) || handoff.current || phoneLong(title + t)) && t.trim()) { e.preventDefault(); const h = handoff.current; if (h) typeAhead(h.id, t); else if (title || text) { const all = title + t; setTitle(all); draft.current = { title: all, text }; popup(all, onOpen); } else popup(t, onPopup ? undefined : onOpen); } }} onChange={(e) => { const h = handoff.current; if (h) { const v = e.target.value; const added = v.startsWith(h.base) ? v.slice(h.base.length) : v; if (added) typeAhead(h.id, added); setTitle(h.base); return; } if (phoneLong(e.target.value) && !text && !popping.current) { setTitle(e.target.value); draft.current = { title: e.target.value, text: '' }; popup(e.target.value, onOpen); return; }
