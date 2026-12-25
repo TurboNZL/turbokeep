@@ -61,7 +61,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.PI
 import kotlin.math.sin
 
-
 /** One of the web client's icons. */
 @Composable
 fun Glyph(@DrawableRes id: Int, name: String?, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current) = Icon(painterResource(id), name, modifier, tint)
