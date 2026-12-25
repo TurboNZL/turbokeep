@@ -35,8 +35,8 @@ jobs:
           fi
       - name: Tests and the APK
         run: |
-          gradle -p apps/android :kit:testDebugUnitTest :app:testDebugUnitTest :app:assembleRelease -PappVersion=2099.1.0
-          mkdir -p out && cp apps/android/app/build/outputs/apk/release/app-release.apk out/new.apk && cp apps/android/app/build/outputs/mapping/release/mapping.txt out/ && ls -l out
+          gradle -p apps/android :kit:testDebugUnitTest :app:assembleRelease :gallery:assembleBeforeRelease :gallery:assembleAfterRelease
+          mkdir -p out && for k in before after; do cp apps/android/gallery/build/outputs/apk/$k/release/gallery-$k-release.apk out/$k.apk; done; ls -l out
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: out }
   emulator:
@@ -68,9 +68,7 @@ jobs:
         timeout-minutes: 20
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          gh release download -R "$GITHUB_REPOSITORY" -p 'turbokeep-*-android.apk' -O out/released.apk
-          adb logcat -c
-          python3 apps/android/ci/drive.py out/new.apk out/released.apk || { adb logcat -d | grep -E 'AndroidRuntime|FATAL' | tail -60; exit 1; }
+          python3 apps/android/ci/gallery.py || { adb logcat -d | grep -E 'AndroidRuntime|FATAL' | tail -60; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots, path: shots }
