@@ -3,6 +3,7 @@
 package turbonzl.kit
 
 import android.graphics.BlurMaskFilter
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
@@ -141,8 +142,9 @@ private fun GlassMenu(menus: Menus, now: MenuSpec, open: Boolean, panel: Rect?, 
     LaunchedEffect(panel) { if (goo != null && panel != null && goo.panel != panel) { goo.panel = panel; goo.settle() } }
     if (goo != null) {
         val room = remember(goo, panel, screen) { goo.room.intersect(screen) }
-        val fill = p.surface.copy(alpha = if (isRenderEffectSupported()) 0.62f else 0.96f)
-        val rim = Brush.verticalGradient(if (p.dark) listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.20f)) else listOf(Color.White, Color.Black.copy(alpha = 0.08f), Color.Black.copy(alpha = 0.12f)), 0f, room.height)
+        // as thin as the dock's: that the text stays readable is the lens's work, which calms what is too bright (or, in a light theme, too dark) behind it
+        val fill = p.surface.copy(alpha = if (Build.VERSION.SDK_INT >= 33) 0.44f else if (isRenderEffectSupported()) 0.62f else 0.96f)
+        val rim = (if (p.dark) listOf(Color.White.copy(alpha = 0.56f), Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.42f)) else listOf(Color.White, Color.Black.copy(alpha = 0.08f), Color.Black.copy(alpha = 0.12f))).let { Brush.linearGradient(it, (panel ?: now.from).topLeft - room.topLeft, (panel ?: now.from).bottomRight - room.topLeft) }
         val shade = remember { Paint() }
         val size = with(density) { DpSize(room.width.toDp(), room.height.toDp()) }
         Box(Modifier.offset { IntOffset(room.left.roundToInt(), room.top.roundToInt()) }.requiredSize(size)
@@ -161,7 +163,7 @@ private fun GlassMenu(menus: Menus, now: MenuSpec, open: Boolean, panel: Rect?, 
                 drawPath(outline, rim, style = Stroke(1.dp.toPx()))
             }
             .drawBackdrop(behind, shape = { RectangleShape }, highlight = null, shadow = null, onDrawSurface = { drawRect(fill) },
-                effects = { goo.frame; vibrancy(); blur(14.dp.toPx()); with(goo) { bend(room.topLeft, 20.dp.toPx(), 34.dp.toPx()) } }))
+                effects = { goo.frame; vibrancy(); blur(10.dp.toPx()); with(goo) { bend(room.topLeft, 24.dp.toPx(), 32.dp.toPx(), p.dark) } }))
         now.face?.let { face -> Box(Modifier.offset { IntOffset(now.from.left.roundToInt(), now.from.top.roundToInt()) }.requiredSize(with(density) { DpSize(now.from.width.toDp(), now.from.height.toDp()) }).graphicsLayer { alpha = goo.face(); val by = goo.along(); translationX = by.x; translationY = by.y }, contentAlignment = Alignment.Center) { face() } }
     }
     rows(Modifier.drawWithContent {

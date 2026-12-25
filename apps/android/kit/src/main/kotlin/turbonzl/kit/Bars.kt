@@ -29,6 +29,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -48,11 +49,12 @@ import turbonzl.kit.liquid.LiquidBottomTabs
 
 /** The page itself. Liquid Glass: the engine's four soft lights, so that glass has something to bend; the other styles are one colour. */
 @Composable
-fun Modifier.wash(): Modifier {
+fun Modifier.wash(whole: Boolean = true): Modifier {
     val p = LocalPalette.current
     if (!LocalLook.current.glass) return background(p.bg)
     val d = p.dark
-    return background(p.bg).drawBehind {
+    val lights: DrawScope.() -> Unit = {
+        drawRect(p.bg)
         fun light(x: Float, y: Float, wide: Float, high: Float, c: Color, a: Float) {
             val r = wide.dp.toPx()
             withTransform({ translate(size.width * x, size.height * y); scale(1f, high / wide, Offset.Zero) }) { drawCircle(Brush.radialGradient(listOf(c.copy(alpha = a), c.copy(alpha = 0f)), Offset.Zero, r), r, Offset.Zero) }
@@ -62,6 +64,7 @@ fun Modifier.wash(): Modifier {
         light(0.62f, 1.12f, 555f, 397f, p.bad, if (d) 0.18f else 0.22f)
         light(0.30f, 0.60f, 384f, 288f, p.good, if (d) 0.10f else 0.16f)
     }
+    return if (whole) ground(p, draw = lights) else drawBehind(lights)
 }
 
 /** One page in the dock. */

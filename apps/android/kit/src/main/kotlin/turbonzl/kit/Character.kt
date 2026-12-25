@@ -4,6 +4,11 @@
 // chosen, a second and third colour. Liquid Glass: controls with a sheen, a lit edge and light under the finger. The other four get their plain version here.
 package turbonzl.kit
 
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.draw.drawWithCache
+import android.os.Build
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -98,8 +103,8 @@ fun Modifier.enter(entrance: Entrance, i: Int): Modifier {
 fun DrawScope.sheen(dark: Boolean) = drawRect(if (dark) Brush.linearGradient(0f to Color.White.copy(alpha = 0.06f), 0.44f to Color.White.copy(alpha = 0.005f), 1f to Color.White.copy(alpha = 0.03f)) else Brush.linearGradient(0f to Color.White.copy(alpha = 0.6f), 0.46f to Color.White.copy(alpha = 0.1f), 1f to Color.White.copy(alpha = 0.32f)))
 
 /**
- * A glass control inside a page: a sheen, a lit edge, and light that starts under the finger and spreads. It does not look through itself: the engine gave that
- * up for buttons too, since a blur for each of them on a page is what makes glass slow. It is tinted with the theme's own surface, never with white in the dark.
+ * A glass control inside a page: what lies behind the page, bent at its edge as in the dock (Ground.kt), a lit edge, and light that starts under the finger and
+ * spreads. Before Android 13, and in a shape the lens has no sum for, a sheen is painted instead. It is tinted with the theme's own surface, never with white in the dark.
  * `tint`: only what matters most is coloured; `wash`: see-through colour, for what is chosen.
  */
 @Composable
@@ -118,11 +123,28 @@ fun Modifier.glassy(shape: Shape, source: InteractionSource? = null, tint: Color
     }
     val light = if (tint != null) Color.White else if (p.dark) p.accent.mix(Color.White, 0.35f) else p.accent
     val rim = if (p.dark) listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.07f), Color.White.copy(alpha = 0.16f)) else listOf(Color.White, Color.Black.copy(alpha = 0.07f), Color.Black.copy(alpha = 0.10f))
+    val ground = LocalGround.current
+    var where by remember { mutableStateOf(Offset.Zero) }
+    val fill = if (tint != null) tint.copy(alpha = 0.84f) else wash ?: (if (p.dark) p.surface else Color.White).copy(alpha = (0.40f * strength).coerceAtMost(0.8f))
+    fun DrawScope.press() {
+        val g = lit.value
+        if (g > 0f) drawRect(Brush.radialGradient(listOf(light.copy(alpha = (if (p.dark) 0.42f else 0.5f) * g), light.copy(alpha = 0.10f * g), light.copy(alpha = 0f)), at, size.maxDimension * (0.35f + 0.65f * g)))
+    }
+    if (ground != null && Build.VERSION.SDK_INT >= 33) return clip(shape).onGloballyPositioned { where = it.positionInRoot() }.drawWithCache {
+        val radii = corners(shape.createOutline(size, layoutDirection, this))
+        val line = Brush.verticalGradient(rim)
+        val outline = shape.createOutline(size, layoutDirection, this)
+        onDrawBehind {
+            val picture = ground.picture
+            if (picture != null && radii != null) { pane(ground, picture, where, radii, fill, if (tint != null) 0f else 0.35f); if (!p.dark) drawOutline(outline, Color.Black.copy(alpha = 0.10f), style = Stroke(1.dp.toPx())) }
+            else { drawRect(fill); sheen(p.dark); drawOutline(outline, line, style = Stroke(2.dp.toPx())) }
+            press()
+        }
+    }
     return clip(shape).drawBehind {
         if (tint != null) drawRect(Brush.linearGradient(listOf(tint.copy(alpha = 0.96f), tint.copy(alpha = 0.72f)))) else drawRect(wash ?: if (p.dark) p.surface.copy(alpha = (0.50f * strength).coerceAtMost(0.8f)) else Color.White.copy(alpha = (0.5f * strength).coerceAtMost(0.9f)))
         sheen(p.dark)
-        val g = lit.value
-        if (g > 0f) drawRect(Brush.radialGradient(listOf(light.copy(alpha = (if (p.dark) 0.42f else 0.5f) * g), light.copy(alpha = 0.10f * g), light.copy(alpha = 0f)), at, size.maxDimension * (0.35f + 0.65f * g)))
+        press()
     }.border(1.dp, Brush.verticalGradient(rim), shape)
 }
 
