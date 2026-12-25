@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.nativePaint
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
@@ -149,7 +150,7 @@ private fun GlassMenu(menus: Menus, now: MenuSpec, open: Boolean, panel: Rect?, 
                     // the soft shadow lies round the glass, never under it
                     clipPath(goo.path, ClipOp.Difference) {
                         shade.color = Color.Black.copy(alpha = if (p.dark) 0.34f else 0.16f)
-                        shade.asFrameworkPaint().maskFilter = BlurMaskFilter(22.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
+                        shade.nativePaint.maskFilter = BlurMaskFilter(22.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
                         translate(0f, 8.dp.toPx()) { drawContext.canvas.drawPath(goo.path, shade) }
                     }
                 }
