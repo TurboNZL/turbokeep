@@ -119,9 +119,13 @@ export function HomePage({ archive = false }: { archive?: boolean }) {
 
   const added = useCallback((n: Note) => { upsertNote(excerpt(n)); }, [upsertNote]);
 
-  async function move(moved: string, above: string | null, below: string | null) {
-    const pos = (nid: string | null) => (nid ? notes.find((n) => n.id === nid)?.position : undefined);
+  async function move(moved: string, over: string | null, under: string | null) {
     const mine = notes.find((n) => n.id === moved);
+    // pinned items stand on top whatever their position, so only a neighbour of the same kind says where this one goes; turned round, what is over it on the page is under it in your order
+    const near = (nid: string | null) => (nid && notes.find((n) => n.id === nid)?.pinned === mine?.pinned ? nid : null);
+    const [above, below] = sort === 'manual-desc' ? [near(under), near(over)] : [near(over), near(under)];
+    if (!above && !below) return;
+    const pos = (nid: string | null) => (nid ? notes.find((n) => n.id === nid)?.position : undefined);
     const p = positionBetween(pos(above), pos(below));
     if (mine && p !== null) replaceNote({ ...mine, position: p }); // lands at once; the server confirms
     try {

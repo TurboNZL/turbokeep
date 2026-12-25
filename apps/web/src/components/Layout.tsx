@@ -6,9 +6,10 @@ import { cn } from '../lib/cn.ts';
 import { useStore } from '../lib/store.ts';
 import { homeLink } from '../lib/views.ts';
 import { SearchBox } from './SearchBox.tsx';
+import { useIndicator } from '../lib/indicator.ts';
 import { useWide } from '../lib/useWide.ts';
 import type { NavId } from '../lib/settings.ts';
-import { requestCompose } from './Composer.tsx';
+import { requestCompose, stopCompose } from './Composer.tsx';
 import { Toasts } from './Toasts.tsx';
 
 interface NavItem { key: NavId; label: string; icon: LucideIcon; to: string; active: boolean }
@@ -30,31 +31,6 @@ function useNavItems(): NavItem[] {
 const linkProps = (i: NavItem) => ({ 'aria-current': i.active ? ('page' as const) : undefined });
 /** a page opens as it was left: the item that was open and the tag that was chosen (another page's open item never follows you) */
 const back = (base: string, p?: { id: string | null; search: string }) => `${base}${p?.id ? `/${p.id}` : ''}${p?.search ?? ''}`;
-
-/**
- * Keeps the CSS variables --ind-x/-y/-w/-h at the active link's box, for the `.bt-ind` element that some UI styles slide
- * across (Liquid Glass: the lit pill; Windows 11: the accent bar). The first placement does not animate.
- */
-function useIndicator<T extends HTMLElement>(key: string) {
-  const ref = useRef<T>(null);
-  useLayoutEffect(() => {
-    const box = ref.current;
-    if (!box) return;
-    const place = () => {
-      const a = box.querySelector<HTMLElement>('[aria-current="page"]');
-      box.style.setProperty('--ind-o', a ? '1' : '0');
-      if (!a) return;
-      box.style.setProperty('--ind-x', `${a.offsetLeft}px`); box.style.setProperty('--ind-y', `${a.offsetTop}px`);
-      box.style.setProperty('--ind-w', `${a.offsetWidth}px`); box.style.setProperty('--ind-h', `${a.offsetHeight}px`);
-    };
-    place();
-    const raf = requestAnimationFrame(() => box.setAttribute('data-ind-ready', ''));
-    const ro = new ResizeObserver(place);
-    ro.observe(box);
-    return () => { cancelAnimationFrame(raf); ro.disconnect(); };
-  }, [key]);
-  return ref;
-}
 
 /** The gradients the Marshmallow style strokes its navigation icons with (a glossy candy look). Only drawn for that style. */
 const CANDY = ['#ff7aa8', '#ffa24d', '#ffd23f', '#5fd08b', '#4cc9e8', '#6f8cff', '#b67cff'];
@@ -111,7 +87,9 @@ export function Layout() {
     return () => { ro.disconnect(); window.removeEventListener('resize', set); };
   }, [layout, tabRef]);
 
+  const adding = useStore((s) => s.adding);
   const add = () => {
+    if (adding) { stopCompose(); return; }
     requestCompose();
     if (!pathname.startsWith('/home')) nav('/home');
     else if (!wide && sp.get('q') !== null) nav('/home');
@@ -141,7 +119,8 @@ export function Layout() {
               <div className="bt-search relative min-w-0 flex-1">
                 <SearchBox query={query} onSearch={search} where={searchBase === '/archive' ? 'the Archive' : searchBase === '/bin' ? 'the Bin' : 'Home'} />
               </div>
-              <button type="button" className="btn btn-accent bt-add shrink-0" aria-label="New" title="Add something (focuses the box at the top of Home)" onClick={add}><Plus size={16} /><span className="hidden sm:inline">New</span></button>
+              <button type="button" className="btn btn-accent bt-add shrink-0" aria-label={adding ? 'Stop adding' : 'New'} aria-expanded={adding} title={adding ? 'Throw away what you typed' : 'Add something (focuses the box at the top of Home)'}
+                onPointerDown={(e) => { if (adding) e.preventDefault(); }} onMouseDown={(e) => { if (adding) e.preventDefault(); /* leaving the box would add what was typed */ }} onClick={add}><Plus size={16} /><span className="hidden sm:inline">{adding ? 'Cancel' : 'New'}</span></button>
             </div>
           </form>
           <div className="bt-content p-4 md:p-6"><div key={section} className={cn('tk-page', last.current.dir)}><Outlet /></div></div>

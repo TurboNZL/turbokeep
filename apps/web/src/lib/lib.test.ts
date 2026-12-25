@@ -54,7 +54,7 @@ describe('the filter, the address and what belongs in a list', () => {
     const l = [note('b', { dueDate: '2026-02-01', updatedAt: '2026-03-01' }), note('a', { updatedAt: '2026-01-02' }), note('c', { dueDate: '2026-05-01' }), note('z', { pinned: true })];
     const t = (s: Parameters<typeof sortNotes>[1]) => sortNotes(l, s).map((n) => n.title).join('');
     expect([t('title'), t('title-desc'), t('due'), t('due-desc'), t('edited-asc')]).toEqual(['zabc', 'zcba', 'zbca', 'zcba', 'zcab']);
-    expect([sortColumn('oldest').id, sortColumn('due-desc').id, sortColumn('manual').asc]).toEqual(['created', 'due', undefined]);
+    expect([sortColumn('oldest').id, sortColumn('due-desc').id, sortColumn('manual-desc').id]).toEqual(['created', 'due', 'manual']);
   });
   it('reads the filter from the address and asks the server for excerpts', () => {
     expect(filterFromSearch(new URLSearchParams(''))).toEqual({ scope: 'list', tag: undefined, q: undefined });
@@ -101,6 +101,7 @@ describe('ordering', () => {
   const list = [note('b', { position: 2, createdAt: '2026-01-02', updatedAt: '2026-03-01', dueDate: '2026-05-01' }), note('a', { position: 1, createdAt: '2026-01-03', updatedAt: '2026-02-01' }), note('c', { position: 3, createdAt: '2026-01-01', updatedAt: '2026-04-01', pinned: true, dueDate: '2026-04-01' })];
   it('my order is the server\'s: pinned first, then position', () => {
     expect(sortNotes(list, 'manual').map((n) => n.title)).toEqual(['c', 'a', 'b']);
+    expect(sortNotes(list, 'manual-desc').map((n) => n.title)).toEqual(['c', 'b', 'a']); // turned round; what is pinned stays on top
     expect([...list].sort(compareManual).map((n) => n.title)).toEqual(['c', 'a', 'b']);
   });
   it('the automatic orders, pinned still on top', () => {
@@ -112,6 +113,7 @@ describe('ordering', () => {
   });
   it('only your own order can be dragged, and not inside search results', () => {
     expect(canReorder('manual', { scope: 'list' })).toBe(true);
+    expect(canReorder('manual-desc', { scope: 'list' })).toBe(true);
     expect(canReorder('newest', { scope: 'list' })).toBe(false);
     expect(canReorder('manual', { scope: 'list', q: 'x' })).toBe(false);
   });

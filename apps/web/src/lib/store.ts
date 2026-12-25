@@ -35,6 +35,8 @@ interface State {
   setPage(page: string, id: string | null, search: string): void;
 
   toasts: Toast[];
+  /** something is being added: the Add button is a cross that throws it away */ adding: boolean;
+  setAdding(v: boolean): void;
   toast(message: string, o?: Pick<Toast, 'action' | 'tone'>): void;
   dismissToast(id: number): void;
 }
@@ -77,6 +79,8 @@ export const useStore = create<State>((set, get) => ({
   openNote: readOpenNote(),
   setOpenNote: (id) => { try { id ? localStorage.setItem('turbokeep.openNote', id) : localStorage.removeItem('turbokeep.openNote'); } catch { /* private window */ } set({ openNote: id }); },
   toasts: [],
+  adding: false,
+  setAdding: (adding) => { if (get().adding !== adding) set({ adding }); },
   toast(message, o) {
     const id = ++toastId;
     set((s) => ({ toasts: [...s.toasts.slice(-2), { id, message, ...o }] }));
