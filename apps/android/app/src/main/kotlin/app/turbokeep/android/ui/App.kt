@@ -137,7 +137,7 @@ private fun Shell(store: Store, shared: SharedTransitionScope, visibility: Anima
         TopBar(store, behind, nowhere, writing, { if (writing) { store.discard(); rest() } else store.compose() }, Modifier.align(Alignment.TopCenter).then(under).onSizeChanged { top = it.height })
         Column(Modifier.align(Alignment.BottomCenter).then(under).onSizeChanged { bottom = it.height }.imePadding().then(if (typing || attached) Modifier else Modifier.navigationBarsPadding()).then(if (attached) Modifier else Modifier.padding(start = if (look.grouped) 8.dp else 12.dp, end = if (look.grouped) 8.dp else 12.dp, bottom = 8.dp)), verticalArrangement = Arrangement.spacedBy(if (look.grouped) 2.dp else 8.dp)) {
             val inset = if (attached) Modifier.padding(horizontal = 8.dp) else Modifier
-            Box(inset.then(if (look.grouped) Modifier.padding(bottom = 6.dp) else Modifier)) { val n = store.notice; Notice(n?.message, behind, "Undo", n?.undo?.let { undo -> { store.dismiss(); undo() } }) { store.dismiss() } }
+            Box(inset.then(if (look.grouped) Modifier.padding(bottom = 6.dp) else Modifier)) { NoticeBar(store, behind) }
             val f = store.filter
             if (store.page == Page.HOME && f.q.isEmpty() && !f.dueSoon) Composer(store, behind, inset.then(if (attached && typing) Modifier.padding(bottom = 8.dp) else Modifier), joined = look.grouped && !typing) { adding = it }
             // with the keyboard up, what you are typing gets the room

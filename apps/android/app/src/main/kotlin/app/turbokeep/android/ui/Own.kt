@@ -70,6 +70,7 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.delay
+import com.kyant.backdrop.backdrops.LayerBackdrop
 import turbonzl.kit.*
 
 /** The checkbox: fills and pops when ticked. */
@@ -130,3 +131,6 @@ fun SortControl(sort: Sort, choose: (Sort) -> Unit) {
     val first = sort == by.first
     OrderPill(by.label, sort.up, SortBy.entries.map { s -> MenuItem(s.label, on = s == by) { if (s != by) choose(s.first) } }, "Change the order", "${if (first) by.firstWords else by.otherWords}: turn round") { choose(if (first) by.other else by.first) }
 }
+
+@Composable
+fun NoticeBar(store: Store, behind: LayerBackdrop) { val n = store.notice; Notice(n?.message, behind, "Undo", n?.undo?.let { undo -> { store.dismiss(); undo() } }) { store.dismiss() } }
