@@ -234,6 +234,15 @@ time.sleep(1.5)
 check("holding an item opens its menu", on_screen("Move to the bin"))
 shot("4-hold-menu")
 film("film-shut", 20, 1500)
+
+def record(name, *taps):
+    """a real recording, for what is over too soon for screen pictures: the glass on its way out of its button"""
+    press = "; sleep 1.5; ".join(f"input tap {x} {y}" for x, y in taps)
+    adb("shell", f"(sleep 1; {press}) & screenrecord --time-limit {2 + 3 * len(taps)} --bit-rate 16000000 /sdcard/r.mp4; wait")
+    open(f"shots/{name}.mp4", "wb").write(adb("exec-out", "cat", "/sdcard/r.mp4"))
+    time.sleep(1)
+record("rec-dots", find("More for Paint the fence", exact=True), (20, 1500))
+record("rec-order", find("Change the order", exact=True), (20, 1500))
 film("film-dots", *find("More for Paint the fence", exact=True))
 shot("4-dots-menu")
 back()
@@ -355,6 +364,7 @@ tap("Cancel", exact=True)
 tap("Ask about Friday")
 film("film-more", *find("More", exact=True))
 shot("10-more-keyboard")
+back()  # puts the keyboard away
 back()
 adb("shell", "input", "keyevent", "123")  # to the end
 type_(" at noon")

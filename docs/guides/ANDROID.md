@@ -27,6 +27,9 @@ In a browser, open Settings > This app > **Pair a phone** and press **Make a cod
 - **Behind Cloudflare Access**, the phone needs a **service token**: your browser gets through with your own sign-in, a phone cannot. Save its Client ID and Client secret in the same card. It is kept on your TurboKeep server and goes into every code you make. The server tries it first and gives no code when Access turns it away.
 - The code *is* the credentials: send it only to yourself. If it leaks, revoke *Paired device* under Account > API tokens, and rotate the service token if the code had one.
 
+## Swipe an item
+Swipe an item to the **right** to archive it and to the **left** to move it to the Bin (both with an *Undo*). **Settings > Items > Swiping an item** sets what each direction does: archive, bin, pin, edit, tags, due date, or nothing.
+
 ## Share into TurboKeep
 In any app, **Share > TurboKeep** adds the shared text to your list.
 
