@@ -57,6 +57,14 @@ class ServerPrefs(context: Context) {
         get() = p.getBoolean("monoNotes", false)
         set(v) { p.edit().putBoolean("monoNotes", v).apply() }
 
+    /** what swiping an item to the right and to the left does (core/Model.kt, Swipe) */
+    var swipeRight: String
+        get() = p.getString("swipeRight", "ARCHIVE") ?: "ARCHIVE"
+        set(v) { p.edit().putString("swipeRight", v).apply() }
+    var swipeLeft: String
+        get() = p.getString("swipeLeft", "BIN") ?: "BIN"
+        set(v) { p.edit().putString("swipeLeft", v).apply() }
+
     /** the widgets' look (shared by all of them): text size (1 = normal, down to 0.5), the space between items in dp (below 0 the items sit tighter than their normal padding), and the order ("manual" = the same order as in the app) */
     var widgetZoom: Float
         get() = p.getFloat("widgetZoom", 1f)

@@ -191,6 +191,11 @@ private fun Items(store: Store) {
     var editing by remember { mutableStateOf<TreeTag?>(null) }
     LaunchedEffect(editing, store.tags) { store.ask { it.allTags() }.onSuccess { rows = it } }
     Section("Editor") { Toggle("Monospace font for descriptions", store.monoNotes) { store.chooseMono(it) } }
+    Section("Swiping an item") {
+        Small("What happens when you swipe an item sideways on Home or in the Archive. Archiving and the bin can be undone.")
+        Pick("To the right", Swipe.entries, store.swipeRight, { it.label }, ::swipeIcon) { store.chooseSwipe(true, it) }
+        Pick("To the left", Swipe.entries, store.swipeLeft, { it.label }, ::swipeIcon) { store.chooseSwipe(false, it) }
+    }
     Section("Tasks in tags") {
         Small("By default a tag lists only the notes you sent to it, not the tasks that carry it. Choose where those tasks also show under the tag.")
         Choices(TasksInTags.entries, store.tasksInTags, { it.label }) { store.chooseTasksInTags(it) }

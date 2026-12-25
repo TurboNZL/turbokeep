@@ -1,13 +1,15 @@
-@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 
 package app.turbokeep.android.ui
 
 import android.app.Activity
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -27,6 +29,7 @@ data class Palette(val id: String, val label: String, val dark: Boolean, val bg:
 
 /** "#rrggbb", or the bare "rrggbb" the server keeps for a tag's colour */
 fun hex(s: String): Color? = s.removePrefix("#").takeIf { it.length == 6 }?.toLongOrNull(16)?.let { Color(0xFF000000 or it) }
+fun Color.mix(other: Color, t: Float) = lerp(this, other, t)
 fun Color.hex() = "#%06x".format(toArgb() and 0xFFFFFF)
 
 /** The engine's palettes (assets/palettes.json, made by scripts/gen-android-palettes.mjs). */
@@ -85,7 +88,9 @@ fun KeepTheme(style: String, palette: String, follow: Boolean, palettes: List<Pa
     CompositionLocalProvider(LocalPalette provides p, LocalLook provides look) {
         MaterialExpressiveTheme(colorScheme = scheme, typography = type, shapes = Shapes(extraSmall = r(4), small = r(10), medium = r(14), large = r(18), extraLarge = r(28)),
             motionScheme = if (look.id == "liquid" || look.id == "expressive") MotionScheme.expressive() else MotionScheme.standard()) {
-            CompositionLocalProvider(LocalContentColor provides p.fg, content = content)
+            // a press is light in the accent, never grey; Material's own controls get the accent too
+            val touch = Touch((if (p.dark) p.accent.mix(Color.White, 0.25f) else p.accent).copy(alpha = if (look.glass) 0.34f else 0.28f), flat = look.id == "groove" || look.id == "wired")
+            CompositionLocalProvider(LocalContentColor provides p.fg, LocalIndication provides touch, LocalRippleConfiguration provides RippleConfiguration(p.accent), content = content)
         }
     }
 }

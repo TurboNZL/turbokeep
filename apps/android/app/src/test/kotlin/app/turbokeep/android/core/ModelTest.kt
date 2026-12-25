@@ -119,6 +119,10 @@ class ModelTest {
         val l = listOf(Note("b", "b", dueDate = "2026-02-01", updatedAt = "3"), Note("a", "a", updatedAt = "2"), Note("c", "c", dueDate = "2026-05-01", updatedAt = "1"), Note("z", "z", pinned = true, updatedAt = "0"))
         fun t(s: Sort) = Filter().order(l, s).joinToString("") { it.id }
         assertEquals(listOf("zabc", "zcba", "zbca", "zcba", "zcab"), listOf(Sort.TITLE, Sort.TITLE_BACK, Sort.DUE, Sort.DUE_LAST, Sort.STALE).map(::t))
+        // your own order the other way round: what is pinned stays on top, and it can still be dragged
+        val mine = listOf(Note("a", "a", position = 1.0), Note("b", "b", position = 2.0), Note("z", "z", pinned = true, position = 9.0))
+        assertEquals("zab" to "zba", Filter().order(mine, Sort.MANUAL).joinToString("") { it.id } to Filter().order(mine, Sort.MANUAL_BACK).joinToString("") { it.id })
+        assertEquals(true, Filter().canReorder(Sort.MANUAL_BACK))
         for (s in Sort.entries) assertEquals(true, SortBy.of(s).let { it.first == s || it.other == s })
     }
 }
