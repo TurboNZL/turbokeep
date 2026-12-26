@@ -8,9 +8,13 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.text.BasicTextField
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
@@ -252,7 +256,9 @@ fun AddButton(open: Boolean, name: String, modifier: Modifier = Modifier, size: 
 @Composable
 fun Stepper(value: String, name: String, lessName: String, moreName: String, less: (() -> Unit)?, more: (() -> Unit)?, set: ((String) -> Unit)?, modifier: Modifier = Modifier, unit: String = "", size: Dp = 38.dp, wide: Dp = 52.dp) {
     val p = LocalPalette.current
-    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    // where the focus goes when the typing is done: only cleared, it would go to the first field of the page and bring the keyboard back up
+    val nowhere = remember { FocusRequester() }
     var typed by remember { mutableStateOf<TextFieldValue?>(null) }
     var fresh by remember { mutableStateOf(false) }
     // the whole number is selected when it is touched, so that typing replaces it; the touch itself sets the cursor a moment later
@@ -261,10 +267,11 @@ fun Stepper(value: String, name: String, lessName: String, moreName: String, les
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         IconKey(R.drawable.kit_minus, lessName, size = size, bare = true, ink = p.fg, enabled = less != null) { less?.invoke() }
         Column(Modifier.width(wide), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(0.dp).clearAndSetSemantics { }.focusRequester(nowhere).focusable())
             BasicTextField(typed ?: TextFieldValue(value), { if (typed != null) typed = it },
                 Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) { if (typed == null) { typed = TextFieldValue(value, TextRange(0, value.length)); fresh = true } } else if (typed != null) done() }.semantics { contentDescription = "$name: $value $unit".trim() },
                 enabled = set != null, singleLine = true, textStyle = MaterialTheme.typography.titleSmall.copy(color = p.fg, textAlign = TextAlign.Center), cursorBrush = SolidColor(p.accent),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }))
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { keyboard?.hide(); nowhere.requestFocus() }))
             if (unit.isNotEmpty()) Text(unit, style = MaterialTheme.typography.labelSmall, color = p.muted, maxLines = 1, softWrap = false)
         }
         IconKey(R.drawable.kit_plus, moreName, size = size, bare = true, ink = p.fg, enabled = more != null) { more?.invoke() }
