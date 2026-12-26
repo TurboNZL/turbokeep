@@ -265,8 +265,8 @@ private fun Things(things: List<Thing>, stage: Stage) {
         val size = if (near) 64.dp else 52.dp
         val place = Modifier.size(size).graphicsLayer {
             val at = i / 2; val many = if (near) inner else things.size - inner
-            // the near ones pass right at the edge of the emblem, where the glass bends them; the far ones go the other way round
-            val a = 2 * PI.toFloat() * at / many + (if (near) stage.turn else -stage.turn * 0.7f + 0.55f) - 0.5f
+            // the near ones pass right at the edge of the emblem, where the glass bends them; the far ones go round between them, so that they never meet
+            val a = 2 * PI.toFloat() * at / many + (if (near) 0f else PI.toFloat() / inner) + stage.turn - 0.5f
             val far = stage.radius * (if (!near) 1.66f else if (l.glass) 0.86f else 1.24f) * stage.near
             val bob = sin(stage.time * 0.9f + i * 1.7f) * 5.dp.toPx()
             val x = cos(a) * far * (if (near) 1f else 0.94f); val y = sin(a) * far * (if (near) 1f else 0.9f) + bob
