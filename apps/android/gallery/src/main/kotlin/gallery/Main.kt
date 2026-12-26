@@ -49,10 +49,11 @@ class Main : ComponentActivity() {
                         Segments(listOf(Seg("Songs", true) {}, Seg("Albums", false) {}, Seg("Artists", false) {}))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Chip("Rock", false) {}; Chip("Electronic", true) {}; Chip("Jazz", false) {}; Chip("Folk", false) {} }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { IconKey(R.drawable.kit_arrow_up, "Up", size = 52.dp) {}; IconKey(R.drawable.kit_trash_2, "Bin", size = 52.dp) {}; KButton("Shuffle") {}; KButton("Play all", strong = true) {} }
-                        for (i in 1..5) Row(Modifier.fillMaxWidth().card().padding(12.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("A song with a name $i"); Small("Some artist") }; IconKey(R.drawable.kit_arrow_up, "Up") {} }
+                        Extra()
+                        for (i in 1..4) Row(Modifier.fillMaxWidth().card().padding(12.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("A song with a name $i"); Small("Some artist") }; IconKey(R.drawable.kit_arrow_up, "Up") {} }
                     }
                 }
-                Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp)) { Dock(listOf(DockItem(R.drawable.kit_arrow_up, "Home"), DockItem(R.drawable.kit_chevron_down, "Library"), DockItem(R.drawable.kit_arrow_left, "Queue"), DockItem(R.drawable.kit_trash_2, "Settings")), spot, behind) { spot = it } }
+                Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp)) { Dock(listOf(DockItem(R.drawable.kit_arrow_up, "Home"), counted(R.drawable.kit_chevron_down, "Library", 5), DockItem(R.drawable.kit_arrow_left, "Queue"), DockItem(R.drawable.kit_trash_2, "Settings")), spot, behind) { spot = it } }
                 LayerHost(layers, behind); MenuHost(menus, behind)
             } }
         } }
