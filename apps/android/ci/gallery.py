@@ -29,7 +29,11 @@ def hold(text, name, dx=0):
 for kit in ("before", "after"):
     start(kit, "--es", "cover", "dark"); hold("Shuffle", f"held-{kit}", 90)
     start(kit, "--es", "style", "expressive"); shot(f"expressive-{kit}"); hold("Albums", f"expressive-held-{kit}")
-for turn in range(3):
+for cover in ("dark", "bright"):
+    start("after", "--es", "cover", cover); x, y = node("My order")
+    adb("shell", f"(sleep 1; input tap {x} {y}; sleep 4; input tap {x} {y}) & screenrecord --time-limit 9 --bit-rate 16000000 /sdcard/r.mp4; wait")
+    open(f"shots/rec-{cover}.mp4", "wb").write(adb("exec-out", "cat", "/sdcard/r.mp4"))
+for turn in range(1):
     for kit in ("before", "after"):
         app = start(kit, "--es", "cover", "bright", "--es", "list", "1")
         for i in range(2): adb("shell", "input", "swipe", "540", "1700", "540", "500", "250"); time.sleep(1)
