@@ -275,7 +275,7 @@ private fun ItemRow(store: Store, n: Note, page: Page, modifier: Modifier, topR:
         }
         Column(Modifier.padding(end = 4.dp), horizontalAlignment = Alignment.End) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (n.pinned) if (l.expressive) Badge(MaterialShapes.Sunny, p.ex.pc, 26.dp) { Glyph(R.drawable.ic_l_pin, "Pinned", Modifier.size(13.dp), p.ex.onPc) } else Glyph(R.drawable.ic_l_pin, "Pinned", Modifier.size(15.dp), p.accent)
+                if (n.pinned) if (l.expressive) Badge(MaterialShapes.Sunny, p.ex.pc, 26.dp) { Glyph(R.drawable.ic_f_pin, "Pinned", Modifier.size(13.dp), p.ex.onPc) } else Glyph(R.drawable.ic_f_pin, "Pinned", Modifier.size(15.dp), p.accent)
                 Icon(Icons.Filled.MoreVert, "More for ${n.name}", tint = p.muted, modifier = Modifier.spot(dots).lent("dots:${n.id}").clip(RoundedCornerShape(20.dp)).clickable { onMenu(dots.rect, true) }.padding(8.dp).size(20.dp))
             }
             Box(Modifier.padding(bottom = 6.dp, end = 4.dp)) { IconKey(R.drawable.ic_l_pencil, "Edit ${n.name}", size = 38.dp, ink = if (l.expressive || l.glass) null else p.muted) { store.openNote(n.id) } }
@@ -427,7 +427,7 @@ private fun TagTile(store: Store, t: Tag, label: String, on: Boolean, modifier: 
     val pressed by source.collectIsPressedAsState()
     val r by animateDpAsState(if (l.expressive) (if (pressed) 10.dp else if (on) 26.dp else 18.dp) else minOf(l.card, 16.dp), spring(dampingRatio = 0.6f, stiffness = 800f), label = "tile")
     val shape = RoundedCornerShape(r.coerceAtLeast(0.dp))
-    Row(modifier.height(52.dp).squeeze(source).then(if (l.glass) Modifier.glassy(shape, source, if (on) p.accent else null, 0.7f) else Modifier.clip(shape).background(if (on) l.strong(p) else if (l.expressive) p.ex.s2 else p.raised)).drawBehind { if (colour != null && !on) drawRect(colour, size = Size(5.dp.toPx(), size.height)) }.clickable(source, null, onClick = onClick).padding(start = 14.dp),
+    Row(modifier.height(52.dp).then(if (l.glass) Modifier else Modifier.squeeze(source)).then(if (l.glass) Modifier.glassy(shape, source, if (on) p.accent else null, 0.7f) else Modifier.clip(shape).background(if (on) l.strong(p) else if (l.expressive) p.ex.s2 else p.raised)).drawBehind { if (colour != null && !on) drawRect(colour, size = Size(5.dp.toPx(), size.height)) }.clickable(source, null, onClick = onClick).padding(start = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         val ink = if (on) l.strongInk(p) else p.fg
         if (t.emoji.isNotEmpty()) Emoji(store, t.emoji, 18.sp, 22.dp)

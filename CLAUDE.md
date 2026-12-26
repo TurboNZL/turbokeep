@@ -124,3 +124,9 @@ This app is pinned to TurboNZL/turboengine (see `.turboengine.json`; `docs/devel
 
 ## Session addendum: engine re-pin (2026-12-07)
 - Re-pinned to engine b87d5e1 with `node scripts/engine-sync.mjs . --write` (from a turboengine checkout): no module file needed a change. `syncIgnore` in `.turboengine.json` lists what TurboKeep does differently on purpose (its page slide lives in `Layout.tsx`, not the engine's `pageDirection.ts`/`motion.css`; the engine's sample logo emblems are not used). The `turbothemes` lockfile pin was NOT moved (themes also update at runtime); `pnpm update turbothemes` is the step if the engine half should be taken. Not built or run here: the pin file and this note are the only changes.
+
+## Session: glassier Liquid Glass (2026-12-26, kit from engine `0c255bf`)
+- Buttons, menus and sheets follow Backdrop's catalog now (LiquidButton, DialogContent); the numbers are in the engine's `compose-kit/MODULE.md`. Buttons in a page look at what lies behind the page (`Ground.kt`), not at the page's own rows. A menu is as clear as its button while it moves, bent and lit along its edge, and its rows ride along: the owner calls these animations the best part, so check recordings of them, frame by frame, when anything in `Goo.kt` or `Menu.kt` changes.
+- Dock counts sit outside the icon with a gap around them. The glass dock's lens shows a copy painted in one colour, so there the number is a hole in its badge.
+- The workflows stop when the signing key cannot be fetched. Before, a short 503 from GitHub meant an APK signed with the debug key, which cannot update the installed app.
+- Checked on an emulator only (no graphics card): all of `drive.py`, both covers, all six looks. Not on a real phone.

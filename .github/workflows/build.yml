@@ -62,10 +62,12 @@ jobs:
         env:
           SUITE_PASS: ${{ secrets.TURBOSUITE_SIGNING_PASS }}
         run: |
-          if [ -n "$SUITE_PASS" ] && curl -fsSL https://raw.githubusercontent.com/TurboNZL/turboengine/main/signing/turbosuite-android.jks.enc -o "$RUNNER_TEMP/suite.enc" \
+          if [ -n "$SUITE_PASS" ] && curl -fsSL --retry 6 --retry-all-errors https://raw.githubusercontent.com/TurboNZL/turboengine/main/signing/turbosuite-android.jks.enc -o "$RUNNER_TEMP/suite.enc" \
              && openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in "$RUNNER_TEMP/suite.enc" -out "$RUNNER_TEMP/release.jks" -pass env:SUITE_PASS; then
             { echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks"; echo "ANDROID_KEYSTORE_PASSWORD=$SUITE_PASS"; echo "ANDROID_KEY_ALIAS=turbosuite"; echo "ANDROID_KEY_PASSWORD=$SUITE_PASS"; } >> "$GITHUB_ENV"
             echo "Signing with the TurboSuite engine key"
+          elif [ -n "$SUITE_PASS" ]; then
+            echo "::error::the signing key could not be read; an APK with another key cannot update the app"; exit 1
           else
             echo "::warning::No TURBOSUITE_SIGNING_PASS (or the key could not be read): signing with the public debug key"
           fi
