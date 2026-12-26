@@ -155,9 +155,9 @@ class Joined(val held: Held, val i: Int, val many: Int, val on: (Int) -> Boolean
  */
 internal fun Joined.corner(beside: Int, round: Dp, end: Dp = round): Dp = when { held.at == i -> 6.dp; on(i) -> round; beside !in 0 until many -> end; held.at == beside -> 20.dp; on(beside) -> 16.dp; else -> 8.dp }.coerceAtMost(round)
 
-/** A round button with an icon. Expressive: a soft square that tightens under the finger, or one of a row (`joined`). `on`: it shows a state that is on, and then `filled` is its icon: what is on is filled, never an outline. */
+/** A round button with an icon. Expressive: a soft square that tightens under the finger, or one of a row (`joined`). `on`: it shows a state that is on, and then `filled` is its icon: what is on is filled, never an outline. Not `enabled`, it keeps its place, faded. */
 @Composable
-fun IconKey(@DrawableRes icon: Int, name: String, modifier: Modifier = Modifier, size: Dp = 44.dp, on: Boolean = false, bare: Boolean = false, ink: Color? = null, shape: RoundedCornerShape? = null, @DrawableRes filled: Int? = null, joined: Joined? = null, onClick: () -> Unit) {
+fun IconKey(@DrawableRes icon: Int, name: String, modifier: Modifier = Modifier, size: Dp = 44.dp, on: Boolean = false, bare: Boolean = false, ink: Color? = null, shape: RoundedCornerShape? = null, @DrawableRes filled: Int? = null, joined: Joined? = null, enabled: Boolean = true, onClick: () -> Unit) {
     val p = LocalPalette.current
     val l = LocalLook.current
     val source = remember { MutableInteractionSource() }
@@ -167,12 +167,12 @@ fun IconKey(@DrawableRes icon: Int, name: String, modifier: Modifier = Modifier,
     val a by animateDpAsState(joined?.let { it.corner(it.i - 1, size / 2) } ?: 0.dp, quick, label = "a")
     val b by animateDpAsState(joined?.let { it.corner(it.i + 1, size / 2) } ?: 0.dp, quick, label = "b")
     val face = when {
-        l.expressive && joined != null -> Modifier.held(joined.held, joined.i).clip(RoundedCornerShape(a.coerceAtLeast(0.dp), b.coerceAtLeast(0.dp), b.coerceAtLeast(0.dp), a.coerceAtLeast(0.dp))).background(if (on) p.accent else p.ex.sc)
+        l.expressive && joined != null -> (if (enabled) Modifier.held(joined.held, joined.i) else Modifier).clip(RoundedCornerShape(a.coerceAtLeast(0.dp), b.coerceAtLeast(0.dp), b.coerceAtLeast(0.dp), a.coerceAtLeast(0.dp))).background(if (on) p.accent else p.ex.sc)
         l.expressive -> Modifier.clip(if (pressed || shape == null) RoundedCornerShape(r.coerceAtLeast(0.dp)) else shape).background(if (on) p.accent else if (bare) Color.Transparent else p.ex.sc)
-        l.glass && !bare -> Modifier.glassy(shape ?: RoundedCornerShape(100.dp), source, if (on) p.accent else null)
+        l.glass && !bare -> Modifier.glassy(shape ?: RoundedCornerShape(100.dp), if (enabled) source else null, if (on) p.accent else null)
         else -> Modifier.clip(shape ?: RoundedCornerShape(minOf(l.control, size / 2))).background(if (on && l.tab == Tab.PILL) p.accent.copy(alpha = 0.24f) else Color.Transparent)
     }
-    Box(modifier.then(if (l.glass && !bare) Modifier else Modifier.squeeze(source, if (l.glass) 0.88f else 0.94f)).size(size).then(face).clickable(source, if (l.tab == Tab.PILL) null else androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(modifier.then(if (l.glass && !bare) Modifier else Modifier.squeeze(source, if (l.glass) 0.88f else 0.94f)).size(size).graphicsLayer { alpha = if (enabled) 1f else 0.3f }.then(face).clickable(source, if (l.tab == Tab.PILL) null else androidx.compose.foundation.LocalIndication.current, enabled, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
         val colour = ink ?: when { on && l.tab == Tab.PILL && !(bare && l.glass) -> p.accentInk; on -> p.accent; l.expressive && !bare -> p.ex.onSc; bare -> p.muted; else -> p.fg }
         Glyph(if (on && filled != null) filled else icon, name, Modifier.size(size * 0.46f), colour)
     }

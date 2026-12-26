@@ -4,6 +4,8 @@
 // no fill but the tint; Apache 2.0, liquid/LICENSE), and the lens, the lit edge and the blending of the tint follow Backdrop's own.
 package turbonzl.kit
 
+import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.platform.LocalWindowInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.RuntimeShader
@@ -28,22 +30,23 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.ceil
 
-/** What lies behind a whole page, small. One for the app ([KitTheme] makes it); a part of a page with a picture of its own can provide its own. */
+/** What lies behind the pages, small. One for the app ([KitTheme] makes it). */
 class Ground {
     internal var picture by mutableStateOf<BitmapShader?>(null)
-    internal var at by mutableStateOf(Offset.Zero)
     /** px of the picture in a px of the screen */
     internal var scale = 1f
+    private var made: Any? = null
 
+    /** `size`: of the window, never of what draws it: a page that grows out of a row is small for a moment, and would leave a wrong picture behind. */
     @RequiresApi(33)
-    internal fun take(size: Size, density: Float, way: LayoutDirection, draw: DrawScope.() -> Unit) {
-        if (size.minDimension < 1f) return
+    internal fun take(size: Size, density: Float, way: LayoutDirection, what: List<Any?>, draw: DrawScope.() -> Unit) {
+        val now = listOf(size, density, way, what)
+        if (size.minDimension < 1f || now == made) return
+        made = now
         // drawn at a px for each dp, then halved: as soft as a blur of 2 dp
         val w = ceil(size.width / density).toInt().coerceAtLeast(4); val h = ceil(size.height / density).toInt().coerceAtLeast(4)
         val large = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -55,13 +58,15 @@ class Ground {
 }
 val LocalGround = staticCompositionLocalOf<Ground?> { null }
 
-/** Paints what lies behind the page, and keeps it for the glass on it. Drawn again when a key changes. `draw` works in dp and in parts of the size, for it is drawn small as well; a picture in it has to be a software bitmap. */
+/** Paints what lies behind a page that fills the window, and keeps it for the glass on it. Drawn again when a key changes. `draw` works in dp and in parts of the size, for it is drawn small as well; a picture in it has to be a software bitmap. */
 @Composable
 fun Modifier.ground(vararg keys: Any?, draw: DrawScope.() -> Unit): Modifier {
     val ground = LocalGround.current
-    val paints = remember(*keys) { draw }
-    return onGloballyPositioned { ground?.at = it.positionInRoot() }.drawWithCache {
-        if (ground != null && Build.VERSION.SDK_INT >= 33) ground.take(size, density, layoutDirection, paints)
+    val what = keys.toList()
+    val paints = remember(what) { draw }
+    val window = LocalWindowInfo.current.containerSize.toSize()
+    return drawWithCache {
+        if (ground != null && Build.VERSION.SDK_INT >= 33) ground.take(window, density, layoutDirection, what, paints)
         onDrawBehind(paints)
     }
 }
@@ -84,7 +89,7 @@ internal fun DrawScope.pane(ground: Ground, picture: BitmapShader, at: Offset, r
     PANE.setInputShader("ground", picture)
     PANE.setFloatUniform("size", size.width, size.height)
     PANE.setFloatUniform("radii", radii)
-    PANE.setFloatUniform("at", at.x - ground.at.x, at.y - ground.at.y)
+    PANE.setFloatUniform("at", at.x, at.y)
     PANE.setFloatUniform("scale", ground.scale)
     PANE.setFloatUniform("bend", minOf(12 * density, low), 24 * density)
     PANE.setFloatUniform("dp", density)
