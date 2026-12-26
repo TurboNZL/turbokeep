@@ -315,7 +315,8 @@ check("and Back leaves it", not on_screen("Back") and on_screen("Buy milk"))
 tap("Tags", exact=True)
 find("– reports"); time.sleep(2)  # the sheet has to have come to rest, or the swipe starts where it was
 y = find("– reports")[1]
-adb("shell", "input", "swipe", "540", str(y), "540", str(y - 900), "500")
+# far and slow: this emulator loses the end of a quick swipe, and half a second of 900 px got only just past the quarter at which the sheet opens
+adb("shell", "input", "swipe", "540", str(y), "540", str(y - 1500), "1500")
 time.sleep(3)
 check("pulling the tags up does the same", on_screen("Back"))
 back()
