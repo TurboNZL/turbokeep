@@ -17,6 +17,10 @@ def press(text):
     x, y = node(text); adb("shell", "input", "tap", str(x), str(y)); time.sleep(4)
 def film(name, seconds, script="true"):
     adb("shell", f"({script}) & screenrecord --time-limit {seconds} --bit-rate 16000000 /sdcard/r.mp4; wait"); open(f"shots/{name}.mp4", "wb").write(adb("exec-out", "cat", "/sdcard/r.mp4"))
+adb("shell", "wm", "size", "540x1200"); adb("shell", "wm", "density", "210"); join("liquid", "tour"); film("rec-tour", 175)
+adb("shell", "wm", "size", "reset"); adb("shell", "wm", "density", "reset")
+join("liquid", "tour"); press("Type the code instead"); time.sleep(4); shot("tour-typing-1"); time.sleep(40); shot("tour-typing-2")
+adb("shell", "settings", "put", "global", "animator_duration_scale", "0"); join("liquid", "tour"); shot("tour-still-1"); time.sleep(20); shot("tour-still-2"); adb("shell", "settings", "put", "global", "animator_duration_scale", "1")
 for style in ("liquid", "expressive"):
     join(style, "welcome"); shot(f"join-{style}"); film(f"rec-join-{style}", 8, "sleep 2; input swipe 540 700 800 900 700")
     press("Where do I find it?"); shot(f"join-{style}-how"); adb("shell", "input", "keyevent", "4"); time.sleep(3)
