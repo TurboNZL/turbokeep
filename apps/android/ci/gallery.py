@@ -17,7 +17,11 @@ def press(text):
     x, y = node(text); adb("shell", "input", "tap", str(x), str(y)); time.sleep(4)
 def film(name, seconds, script="true"):
     adb("shell", f"({script}) & screenrecord --time-limit {seconds} --bit-rate 16000000 /sdcard/r.mp4; wait"); open(f"shots/{name}.mp4", "wb").write(adb("exec-out", "cat", "/sdcard/r.mp4"))
-start("after", "--es", "cover", "bright", "--es", "style", "liquid"); x, y = node("Home")
+start("after", "--es", "cover", "bright", "--es", "style", "liquid")
+for k in range(12):
+    time.sleep(4)
+    try: x, y = node("Home"); break
+    except Exception as e: print("not ready", k, repr(e))
 def visits(what, press, times):
     adb("logcat", "-c")
     for _ in range(times): adb("shell", press); time.sleep(1.5)
