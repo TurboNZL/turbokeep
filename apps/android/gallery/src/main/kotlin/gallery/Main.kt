@@ -53,7 +53,7 @@ class Main : ComponentActivity() {
                         for (i in 1..4) Row(Modifier.fillMaxWidth().card().padding(12.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("A song with a name $i"); Small("Some artist") }; IconKey(R.drawable.kit_arrow_up, "Up") {} }
                     }
                 }
-                Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp)) { Dock(listOf(counted(R.drawable.kit_trash_2, "Home", 5), counted(R.drawable.kit_plus, "Library", 12), counted(R.drawable.kit_arrow_left, "Queue", 120), counted(R.drawable.kit_trash_2, "Settings", 3)), spot, behind) { spot = it } }
+                Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp)) { Dock(listOf(counted(R.drawable.kit_trash_2, "Home", 5), counted(R.drawable.kit_arrow_up, "Library", 12), counted(R.drawable.kit_arrow_left, "Queue", 120), counted(R.drawable.kit_trash_2, "Settings", 3)), spot, behind) { spot = it } }
                 LayerHost(layers, behind); MenuHost(menus, behind)
             } }
         } }
