@@ -8,13 +8,14 @@ def start(kit, *extra):
     adb("shell", "am", "start", "-W", "-n", f"{app}/gallery.Main", *extra); time.sleep(6); return app
 for kit in ("before", "after"): print(adb("install", "-r", f"out/{kit}.apk").decode())
 adb("shell", "cmd", "uimode", "night", "yes")
-def boxes():
-    adb("shell", "uiautomator", "dump", "/sdcard/u.xml")
-    return [n for n in ET.fromstring(adb("exec-out", "cat", "/sdcard/u.xml")).iter("node") if n.get("class") == "android.widget.EditText"]
-start("after", "--es", "cover", "lights"); bs = boxes(); print("BOXES", [(b.get("text"), b.get("content-desc")) for b in bs])
-a, b, c, d = map(int, re.findall(r"\d+", bs[-1].get("bounds"))); adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2)); time.sleep(3)
-def state(when): print("FOCUS", when, "keyboard", re.findall(r"mInputShown=\w+", adb("shell", "dumpsys", "input_method").decode())[:1], "fields in focus", [(x.get("text"), x.get("content-desc")) for x in boxes() if x.get("focused") == "true"])
-state("typing"); adb("shell", "input", "text", "8"); time.sleep(1); shot("typing"); adb("shell", "input", "keyevent", "66"); time.sleep(4); state("done"); shot("done")
+for style in ("liquid", "expressive"):
+    start("after", "--es", "cover", "lights", "--es", "style", style); at = {n: node(n) for n in ("Home", "Queue", "Settings")}
+    def does(what, *a):
+        adb("logcat", "-c"); adb("shell", "input", *map(str, a)); time.sleep(3)
+        print("DOCK", style, what, re.findall(r"visit \d", adb("logcat", "-d", "-s", "DOCK").decode()))
+    h, q, s = at["Home"], at["Queue"], at["Settings"]
+    does("press the open page", "tap", *h); does("press another", "tap", *q); does("press it again", "tap", *q); does("and again", "tap", *q)
+    does("hold it", "swipe", *q, *q, 1500); does("drag to another", "swipe", *q, *s, 700); does("a small drag on it", "swipe", s[0], s[1], s[0] - 60, s[1], 200)
 raise SystemExit
 for palette in ("purple", "purple-light"):
     for cover in ("bright", "dark", "lights"):
