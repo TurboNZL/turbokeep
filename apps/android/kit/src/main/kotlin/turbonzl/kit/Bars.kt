@@ -3,6 +3,7 @@
 // What frames an app: the wash of light behind it, the bar along the top, the pages along the bottom, and short messages.
 package turbonzl.kit
 
+import androidx.compose.ui.unit.sp
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateDpAsState
@@ -67,8 +68,18 @@ fun Modifier.wash(whole: Boolean = true): Modifier {
     return if (whole) ground(p, draw = lights) else drawBehind(lights)
 }
 
-/** One page in the dock. */
-data class DockItem(@DrawableRes val icon: Int, val label: String)
+/** One page in the dock; `count`: how many things wait there, 0 shows nothing. */
+data class DockItem(@DrawableRes val icon: Int, val label: String, val count: Int = 0)
+
+@Composable
+private fun DockIcon(item: DockItem, size: Dp, ink: Color, modifier: Modifier = Modifier) = Box(modifier) {
+    val p = LocalPalette.current
+    Glyph(item.icon, null, Modifier.size(size), ink)
+    // it hangs over the corner and takes no room, so that nothing moves when a number comes or goes
+    if (item.count > 0) Box(Modifier.align(Alignment.TopEnd).wrapContentSize(Alignment.CenterStart, unbounded = true).offset(x = (-7).dp, y = (-5).dp).height(16.dp).widthIn(min = 16.dp).clip(RoundedCornerShape(minOf(LocalLook.current.control, 8.dp))).background(p.accent).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+        Text(if (item.count > 99) "99+" else "${item.count}", color = p.accentInk, fontSize = 10.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+    }
+}
 
 /** The pages: Apple's glass bar in Liquid Glass (drag the lens along it), the engine's bottom slab in Expressive, a bar along the edge in the others. */
 @Composable
@@ -82,16 +93,16 @@ fun Dock(items: List<DockItem>, at: Int, behind: LayerBackdrop, visit: (Int) -> 
         Row(Modifier.fillMaxWidth().glass(behind, 100.dp, pane = 3).height(64.dp).padding(4.dp)) {
             for ((i, item) in items.withIndex()) Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(100.dp)).background(if (i == at) p.fg.copy(alpha = 0.1f) else Color.Transparent), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
                 val ink = if (i == at) p.accent else p.fg
-                Glyph(item.icon, null, Modifier.size(23.dp), ink); Text(item.label, style = MaterialTheme.typography.labelSmall, color = ink)
+                DockIcon(item, 23.dp, ink); Text(item.label, style = MaterialTheme.typography.labelSmall, color = ink)
             }
         }
         return
     }
     if (l.glass) {
-        key(items) {
+        key(items.size) {
             LiquidBottomTabs(remember { { now } }, { if (it != now) go(it) }, behind, items.size, Modifier.fillMaxWidth()) {
                 for ((i, item) in items.withIndex()) LiquidBottomTab({ go(i) }, Modifier.semantics { selected = i == at }) {
-                    Glyph(item.icon, null, Modifier.size(23.dp), p.fg)
+                    DockIcon(item, 23.dp, p.fg)
                     Text(item.label, style = MaterialTheme.typography.labelSmall, color = p.fg)
                 }
             }
@@ -117,7 +128,7 @@ fun Dock(items: List<DockItem>, at: Int, behind: LayerBackdrop, visit: (Int) -> 
                 Column(Modifier.weight(1f).fillMaxHeight().squeeze(source, 0.92f).clickable(source, null, role = Role.Tab) { visit(i) }.semantics { selected = on }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     val ink = if (on) l.tabInk(p) else p.muted
                     val pop by animateFloatAsState(if (on && l.expressive) 1.14f else 1f, spring(dampingRatio = 0.4f, stiffness = 500f), label = "pop")
-                    Glyph(item.icon, null, Modifier.size(22.dp).graphicsLayer { scaleX = pop; scaleY = pop }, ink)
+                    DockIcon(item, 22.dp, ink, Modifier.graphicsLayer { scaleX = pop; scaleY = pop })
                     Text(item.label, style = MaterialTheme.typography.labelSmall, fontWeight = if (on && l.expressive) FontWeight.ExtraBold else null, color = ink)
                 }
             }
