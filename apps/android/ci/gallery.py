@@ -25,7 +25,7 @@ for k in range(12):
 def visits(what, press, times):
     adb("logcat", "-c")
     for _ in range(times): adb("shell", press); time.sleep(1.5)
-    time.sleep(3); print("DOCK", what, "x", times, "->", len(re.findall(r"visit 0", adb("logcat", "-d", "-s", "DOCK").decode())))
+    time.sleep(3); print(adb("logcat", "-d", "-s", "DOCK").decode()); print("DOCK", what, "x", times, "->", len(re.findall(r"visit 0", adb("logcat", "-d", "-s", "DOCK").decode())))
 visits("tap on the open page", f"input tap {x} {y}", 25)
 visits("a tap of 200 ms", f"input swipe {x} {y} {x} {y} 200", 25)
 visits("a hold of 900 ms", f"input swipe {x} {y} {x} {y} 900", 10)

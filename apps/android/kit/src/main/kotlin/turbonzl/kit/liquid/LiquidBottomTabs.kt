@@ -131,6 +131,7 @@ fun LiquidBottomTabs(
                 // a short press on the page that is open already: the index stays as it is, so nothing below would tell of it
                 onLetGo = { heldFor ->
                     val at = track.wanted.fastRoundToInt()
+                    android.util.Log.i("DOCK", "letgo held=$heldFor gone=${track.gone} at=$at selected=${selectedTabIndex()} current=$currentIndex limit=${touch.longPressTimeoutMillis} slop=${touch.touchSlop}")
                     if (at == selectedTabIndex() && at == currentIndex && track.gone < touch.touchSlop && heldFor < touch.longPressTimeoutMillis) onTabAgain(at)
                 },
                 onDragStopped = {
