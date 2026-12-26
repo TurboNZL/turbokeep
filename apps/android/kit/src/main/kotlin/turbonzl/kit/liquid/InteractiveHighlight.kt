@@ -22,6 +22,8 @@ import kotlinx.coroutines.launch
 
 class InteractiveHighlight(
     val animationScope: CoroutineScope,
+    // changed here: the light can have a colour, and then there is less of it over the whole
+    private val light: Color = Color.White,
     val position: (size: Size, offset: Offset) -> Offset = { _, offset -> offset }
 ) {
 
@@ -67,13 +69,13 @@ half4 main(float2 coord) {
                 val shader = shader
                 if (shader != null) {
                     drawRect(
-                        Color.White.copy(0.08f * progress),
+                        light.copy((if (light == Color.White) 0.08f else 0.03f) * progress),
                         blendMode = BlendMode.Plus
                     )
                     shader.apply {
                         val position = position(size, positionAnimation.value)
                         setFloatUniform("size", size.width, size.height)
-                        setColorUniform("color", Color.White.copy(0.15f * progress))
+                        setColorUniform("color", light.copy((if (light == Color.White) 0.15f else 0.26f) * progress))
                         setFloatUniform("radius", size.minDimension * 1.5f)
                         setFloatUniform(
                             "position",

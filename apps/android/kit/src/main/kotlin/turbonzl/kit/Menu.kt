@@ -145,7 +145,7 @@ private fun GlassMenu(menus: Menus, now: MenuSpec, open: Boolean, panel: Rect?, 
         // the fill, blur, bend and edge of the dialog in Backdrop's catalog; that the text stays readable is the lens's work, which calms what is too bright behind it
         val lens = Build.VERSION.SDK_INT >= 33
         val fill = p.surface.copy(alpha = if (lens) thin(p) else if (isRenderEffectSupported()) 0.62f else 0.96f)
-        val rim = Brush.verticalGradient(if (p.dark) listOf(Color.White.copy(alpha = 0.38f), Color.White.copy(alpha = 0.38f)) else listOf(Color.White, Color.Black.copy(alpha = 0.08f), Color.Black.copy(alpha = 0.12f)), 0f, room.height)
+        val rim = Brush.verticalGradient(if (p.dark) (if (lens) 0.10f else 0.38f).let { listOf(Color.White.copy(alpha = it), Color.White.copy(alpha = it)) } else listOf(Color.White, Color.Black.copy(alpha = 0.08f), Color.Black.copy(alpha = 0.12f)), 0f, room.height)
         val shade = remember { Paint() }
         val size = with(density) { DpSize(room.width.toDp(), room.height.toDp()) }
         Box(Modifier.offset { IntOffset(room.left.roundToInt(), room.top.roundToInt()) }.requiredSize(size)
@@ -163,14 +163,14 @@ private fun GlassMenu(menus: Menus, now: MenuSpec, open: Boolean, panel: Rect?, 
                 clipPath(outline) { this@drawWithContent.drawContent() }
                 drawPath(outline, rim, style = Stroke(1.dp.toPx()))
             }
-            .drawBackdrop(behind, shape = { RectangleShape }, highlight = null, shadow = null, onDrawSurface = { drawRect(fill) },
-                effects = { goo.frame; vibrancy(); blur((if (p.dark) 8.dp else 16.dp).toPx()); with(goo) { bend(room.topLeft, 24.dp.toPx(), 48.dp.toPx(), p.dark) } }))
+            .drawBackdrop(behind, shape = { RectangleShape }, highlight = null, shadow = null, onDrawSurface = { if (!lens) drawRect(fill) },
+                effects = { goo.frame; vibrancy(); val loose = if (lens) goo.loose() else 0f; blur(((if (p.dark) 8f else 16f) * (1f - loose) + 2f * loose).dp.toPx()); with(goo) { bend(room.topLeft, 24.dp.toPx(), (48f - 8f * loose).dp.toPx(), fill, p.dark) } }))
         now.face?.let { face -> Box(Modifier.offset { IntOffset(now.from.left.roundToInt(), now.from.top.roundToInt()) }.requiredSize(with(density) { DpSize(now.from.width.toDp(), now.from.height.toDp()) }).graphicsLayer { alpha = goo.face(); val by = goo.along(); translationX = by.x; translationY = by.y }, contentAlignment = Alignment.Center) { face() } }
     }
     rows(Modifier.drawWithContent {
         val at = panel ?: return@drawWithContent
         goo?.frame
-        if (goo != null) clipPath(Path().apply { addPath(goo.path, Offset(-at.left, -at.top)) }) { this@drawWithContent.drawContent() }
+        if (goo != null) clipPath(Path().apply { addPath(goo.path, Offset(-at.left, -at.top)) }) { val by = goo.ride(); translate(by.x, by.y) { this@drawWithContent.drawContent() } }
     }) { goo?.row(it) ?: 0f }
 }
 

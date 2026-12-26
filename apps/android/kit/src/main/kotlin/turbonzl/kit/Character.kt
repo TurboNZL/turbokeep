@@ -118,7 +118,7 @@ internal val LocalVeil = staticCompositionLocalOf { 0f }
 fun Modifier.glassy(shape: Shape, source: InteractionSource? = null, tint: Color? = null, strength: Float = 0f, wash: Color? = null): Modifier {
     val p = LocalPalette.current
     val scope = rememberCoroutineScope()
-    val finger = if (source != null) remember(scope) { InteractiveHighlight(scope) } else null
+    val finger = if (source != null) (if (tint != null) Color.White else if (p.dark) p.accent.mix(Color.White, 0.35f) else p.accent).let { light -> remember(scope, light) { InteractiveHighlight(scope, light) } } else null
     val ground = LocalGround.current
     val veil = LocalVeil.current
     var where by remember { mutableStateOf(Offset.Zero) }
@@ -133,7 +133,7 @@ fun Modifier.glassy(shape: Shape, source: InteractionSource? = null, tint: Color
         onDrawBehind {
             val picture = ground?.picture
             if (Build.VERSION.SDK_INT >= 33 && ground != null && picture != null && radii != null) {
-                pane(ground, picture, where, radii, fill, tint ?: Color.Transparent, if (tint != null) 0f else 0.35f, p.dark)
+                pane(ground, picture, where, radii, fill, tint ?: Color.Transparent, if (tint != null) 0f else 0.35f, p.dark, finger?.pressProgress?.coerceIn(0f, 1f) ?: 0f)
                 if (!p.dark) drawOutline(outline, Color.Black.copy(alpha = 0.14f), style = Stroke(1.dp.toPx()))
             } else {
                 if (tint != null) drawRect(Brush.linearGradient(listOf(tint.copy(alpha = 0.96f), tint.copy(alpha = 0.72f)))) else drawRect(painted)
