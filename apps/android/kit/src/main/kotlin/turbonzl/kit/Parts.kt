@@ -83,23 +83,24 @@ fun Modifier.card(shape: RoundedCornerShape = RoundedCornerShape(LocalLook.curre
     return clip(shape).background(l.cardFill(p)).then(if (line != null) Modifier.border(1.dp, line, shape) else Modifier)
 }
 
+/** `big`: the one button of a screen. */
 @Composable
-fun KButton(label: String, modifier: Modifier = Modifier, strong: Boolean = false, enabled: Boolean = true, bad: Boolean = false, @DrawableRes icon: Int? = null, onClick: () -> Unit) {
+fun KButton(label: String, modifier: Modifier = Modifier, strong: Boolean = false, enabled: Boolean = true, bad: Boolean = false, @DrawableRes icon: Int? = null, big: Boolean = false, onClick: () -> Unit) {
     val p = LocalPalette.current
     val l = LocalLook.current
-    val lead: @Composable () -> Unit = { if (icon != null) { Glyph(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) } }
+    val lead: @Composable () -> Unit = { if (icon != null) { Glyph(icon, null, Modifier.size(if (big) 22.dp else 18.dp)); Spacer(Modifier.width(if (big) 10.dp else 8.dp)) } }
     val colors = ButtonDefaults.buttonColors(containerColor = if (strong) l.strong(p) else l.tonal(p), contentColor = if (bad) p.bad else if (strong) l.strongInk(p) else if (l.expressive) p.ex.onSc else p.fg)
     val line = (if (strong) l.strongLine(p) else l.tonalLine(p))?.let { BorderStroke(if (l.id == "groove") 2.dp else 1.dp, if (enabled) it else it.copy(alpha = 0.3f)) }
-    if (l.id == "expressive") Button(onClick = onClick, shapes = ButtonDefaults.shapes(), modifier = modifier, enabled = enabled, colors = colors, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)) { lead(); Text(label, fontWeight = if (strong) FontWeight.ExtraBold else FontWeight.SemiBold, maxLines = 1) }
+    if (l.id == "expressive") Button(onClick = onClick, shapes = ButtonDefaults.shapes(), modifier = modifier, enabled = enabled, colors = colors, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)) { lead(); Text(label, style = if (big) MaterialTheme.typography.titleMedium else LocalTextStyle.current, fontWeight = if (strong) FontWeight.ExtraBold else FontWeight.SemiBold, maxLines = 1) }
     else if (l.glass) {
         val source = remember { MutableInteractionSource() }
         Box(modifier.graphicsLayer { alpha = if (enabled) 1f else 0.4f }.heightIn(min = 46.dp).glassy(RoundedCornerShape(100.dp), if (enabled) source else null, if (strong) p.accent else null).clickable(source, null, enabled, role = Role.Button, onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
             val ink = if (bad) p.bad else if (strong) p.accentInk else p.fg
-            Row(verticalAlignment = Alignment.CenterVertically) { CompositionLocalProvider(LocalContentColor provides ink) { lead() }; Text(label, color = ink, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+            Row(verticalAlignment = Alignment.CenterVertically) { CompositionLocalProvider(LocalContentColor provides ink) { lead() }; Text(label, color = ink, style = if (big) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1) }
         }
     } else {
         val source = remember { MutableInteractionSource() }
-        Button(onClick = onClick, modifier = modifier.squeeze(source, 0.97f), enabled = enabled, shape = RoundedCornerShape(l.control), colors = colors, border = line, interactionSource = source) { lead(); Text(label, maxLines = 1) }
+        Button(onClick = onClick, modifier = modifier.squeeze(source, 0.97f), enabled = enabled, shape = RoundedCornerShape(l.control), colors = colors, border = line, interactionSource = source) { lead(); Text(label, style = if (big) MaterialTheme.typography.titleMedium else LocalTextStyle.current, maxLines = 1) }
     }
 }
 
