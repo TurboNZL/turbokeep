@@ -82,16 +82,17 @@ internal fun corners(o: Outline): FloatArray? = when (o) {
 private val PANE by lazy { RuntimeShader(PANE_SOURCE) } // one for all: what is drawn keeps the values it was drawn with
 private val PAINT = android.graphics.Paint()
 
-/** `at`: where the pane is in the window; `fill`: the surface in the glass; `tint`: what colours it, as on a main button; `through`: how much of what is right under it (a card) still shows. */
+/** `at`: where the pane is in the window; `fill`: the surface in the glass; `tint`: what colours it, as on a main button; `through`: how much of what is right under it (a card) still shows; `pressed`: under a finger it bends more, and its edge lights up. */
 @RequiresApi(33)
-internal fun DrawScope.pane(ground: Ground, picture: BitmapShader, at: Offset, radii: FloatArray, fill: Color, tint: Color, through: Float, dark: Boolean) {
+internal fun DrawScope.pane(ground: Ground, picture: BitmapShader, at: Offset, radii: FloatArray, fill: Color, tint: Color, through: Float, dark: Boolean, pressed: Float) {
     val low = size.minDimension / 2
     PANE.setInputShader("ground", picture)
     PANE.setFloatUniform("size", size.width, size.height)
     PANE.setFloatUniform("radii", radii)
     PANE.setFloatUniform("at", at.x, at.y)
     PANE.setFloatUniform("scale", ground.scale)
-    PANE.setFloatUniform("bend", minOf(12 * density, low), 24 * density)
+    PANE.setFloatUniform("bend", minOf((12 + 8 * pressed) * density, low), (24 + 12 * pressed) * density)
+    PANE.setFloatUniform("pressed", pressed)
     PANE.setFloatUniform("dp", density)
     PANE.setFloatUniform("through", through)
     PANE.setColorUniform("fill", fill.toArgb())
@@ -118,6 +119,7 @@ uniform float2 at;
 uniform float scale;
 uniform float2 bend;
 uniform float dp;
+uniform float pressed;
 uniform float through;
 uniform float dark;
 layout(color) uniform half4 fill;
@@ -159,7 +161,7 @@ half4 main(float2 p) {
     if (tint.a > 0.0) b = mix(hue(b, float3(tint.rgb)), float3(tint.rgb), 0.75);
     b = mix(b, float3(fill.rgb), float(fill.a));
     float lit = abs(dot(g, float2(0.7071)));
-    float edge = smoothstep(-1.1 * dp, -0.5 * dp, s) * (0.06 + 0.46 * lit);
+    float edge = smoothstep(-1.1 * dp, -0.5 * dp, s) * (0.06 + (0.46 + 0.24 * pressed) * lit) + t * t * t * (0.03 + 0.12 * lit) * pressed;
     b = min(b + edge, 1.0);
     float a = clamp(0.5 - s, 0.0, 1.0) * mix(1.0 - through, 1.0, clamp(edge * 3.0, 0.0, 1.0));
     return half4(half3(b * a), half(a));
