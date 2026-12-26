@@ -12,14 +12,23 @@ def node(text):
     adb("shell", "uiautomator", "dump", "/sdcard/u.xml")
     n = next(n for n in ET.fromstring(adb("exec-out", "cat", "/sdcard/u.xml")).iter("node") if n.get("text") == text)
     a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds"))); return (a + c) // 2, (b + d) // 2
+def join(style, step, palette="purple"): start("after", "--es", "style", style, "--es", "palette", palette, "--es", "cover", "lights", "--es", "connect", step)
+def press(text):
+    x, y = node(text); adb("shell", "input", "tap", str(x), str(y)); time.sleep(4)
+def film(name, seconds, script="true"):
+    adb("shell", f"({script}) & screenrecord --time-limit {seconds} --bit-rate 16000000 /sdcard/r.mp4; wait"); open(f"shots/{name}.mp4", "wb").write(adb("exec-out", "cat", "/sdcard/r.mp4"))
 for style in ("liquid", "expressive"):
-    start("after", "--es", "cover", "lights", "--es", "style", style); at = {n: node(n) for n in ("Home", "Queue", "Settings")}
-    def does(what, *a):
-        adb("logcat", "-c"); adb("shell", "input", *map(str, a)); time.sleep(3)
-        print("DOCK", style, what, re.findall(r"visit \d", adb("logcat", "-d", "-s", "DOCK").decode()))
-    h, q, s = at["Home"], at["Queue"], at["Settings"]
-    does("press the open page", "tap", *h); does("press another", "tap", *q); does("press it again", "tap", *q); does("and again", "tap", *q)
-    does("hold it", "swipe", *q, *q, 1500); does("drag to another", "swipe", *q, *s, 700); does("a small drag on it", "swipe", s[0], s[1], s[0] - 60, s[1], 200)
+    join(style, "welcome"); shot(f"join-{style}"); film(f"rec-join-{style}", 8, "sleep 2; input swipe 540 700 800 900 700")
+    press("Where do I find it?"); shot(f"join-{style}-how"); adb("shell", "input", "keyevent", "4"); time.sleep(3)
+    press("Type the code instead"); shot(f"join-{style}-type"); press("Other ways to connect"); shot(f"join-{style}-other")
+    for step in ("working", "failed", "done"):
+        join(style, step); time.sleep(0 if step != "done" else 2); shot(f"join-{style}-{step}")
+    join(style, "welcome", "purple-light"); shot(f"join-{style}-light")
+for style in ("groove", "jam", "play", "wired"): join(style, "welcome"); shot(f"join-{style}")
+adb("shell", "wm", "size", "720x1280"); adb("shell", "wm", "density", "320"); join("liquid", "welcome"); shot("join-small")
+adb("shell", "settings", "put", "system", "font_scale", "1.6"); join("liquid", "welcome"); shot("join-small-large-text"); join("expressive", "failed"); shot("join-small-large-text-failed")
+adb("shell", "wm", "size", "reset"); adb("shell", "wm", "density", "reset"); adb("shell", "settings", "put", "system", "font_scale", "1.0")
+adb("shell", "settings", "put", "global", "animator_duration_scale", "0"); join("liquid", "welcome"); shot("join-still-1"); time.sleep(2); shot("join-still-2"); adb("shell", "settings", "put", "global", "animator_duration_scale", "1")
 raise SystemExit
 for palette in ("purple", "purple-light"):
     for cover in ("bright", "dark", "lights"):

@@ -42,7 +42,7 @@ class Main : ComponentActivity() {
             val items = listOf("Play next" to null, "Add to playlist" to null, "Go to album" to null, "Share" to null, "Download" to null, "Remove" to null).mapIndexed { i, (l, _) -> MenuItem(l, bad = i == 5, on = i == 1, group = i == 3) { } }
             CompositionLocalProvider(LocalMenus provides menus, LocalLayers provides layers) { Box(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().layerBackdrop(behind).then(if (what == "lights") Modifier.wash() else Modifier.cover(what) { picture(what == "bright") })) {
-                    if (list) LazyColumn(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (intent.hasExtra("connect")) Joins(intent.getStringExtra("connect")!!) else if (list) LazyColumn(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(200) { i -> Row(Modifier.fillMaxWidth().card().padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Text("Song $i", Modifier.weight(1f)); Chip("Rock", false) {}; IconKey(R.drawable.kit_arrow_up, "Up") {}; IconKey(R.drawable.kit_trash_2, "Remove") {} } }
                     } else Column(Modifier.fillMaxSize().statusBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text("Library", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium); OrderPill("My order", true, items, "Change the order", "Turn round") { } }
@@ -53,7 +53,7 @@ class Main : ComponentActivity() {
                         for (i in 1..4) Row(Modifier.fillMaxWidth().card().padding(12.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("A song with a name $i"); Small("Some artist") }; IconKey(R.drawable.kit_arrow_up, "Up") {} }
                     }
                 }
-                Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp)) { Dock(listOf(counted(R.drawable.kit_trash_2, "Home", 5), counted(R.drawable.kit_arrow_up, "Library", 12), counted(R.drawable.kit_arrow_left, "Queue", 120), counted(R.drawable.kit_trash_2, "Settings", 3)), spot, behind) { android.util.Log.i("DOCK", "visit $it"); spot = it } }
+                if (!intent.hasExtra("connect")) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp)) { Dock(listOf(counted(R.drawable.kit_trash_2, "Home", 5), counted(R.drawable.kit_arrow_up, "Library", 12), counted(R.drawable.kit_arrow_left, "Queue", 120), counted(R.drawable.kit_trash_2, "Settings", 3)), spot, behind) { android.util.Log.i("DOCK", "visit $it"); spot = it } }
                 LayerHost(layers, behind); MenuHost(menus, behind)
             } }
         } }
