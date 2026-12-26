@@ -8,6 +8,10 @@ def start(kit, *extra):
     adb("shell", "am", "start", "-W", "-n", f"{app}/gallery.Main", *extra); time.sleep(6); return app
 for kit in ("before", "after"): print(adb("install", "-r", f"out/{kit}.apk").decode())
 adb("shell", "cmd", "uimode", "night", "yes")
+def node(text):
+    adb("shell", "uiautomator", "dump", "/sdcard/u.xml")
+    n = next(n for n in ET.fromstring(adb("exec-out", "cat", "/sdcard/u.xml")).iter("node") if n.get("text") == text)
+    a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds"))); return (a + c) // 2, (b + d) // 2
 for style in ("liquid", "expressive"):
     start("after", "--es", "cover", "lights", "--es", "style", style); at = {n: node(n) for n in ("Home", "Queue", "Settings")}
     def does(what, *a):
@@ -25,10 +29,6 @@ for palette in ("purple", "purple-light"):
             adb("shell", "uiautomator", "dump", "/sdcard/u.xml")
             n = next(n for n in ET.fromstring(adb("exec-out", "cat", "/sdcard/u.xml")).iter("node") if "Change the order" in n.get("content-desc", "") or n.get("text") == "My order")
             a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds"))); adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2)); time.sleep(9); shot(name + "-menu")
-def node(text):
-    adb("shell", "uiautomator", "dump", "/sdcard/u.xml")
-    n = next(n for n in ET.fromstring(adb("exec-out", "cat", "/sdcard/u.xml")).iter("node") if n.get("text") == text)
-    a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds"))); return (a + c) // 2, (b + d) // 2
 def hold(text, name, dx=0):
     x, y = node(text)
     adb("shell", "input", "motionevent", "DOWN", str(x), str(y))
