@@ -7,6 +7,17 @@ package turbonzl.kit
 
 import android.animation.ValueAnimator
 import android.os.Build
+import kotlinx.coroutines.flow.first
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.Indication
+import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
@@ -70,7 +81,6 @@ import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import kotlinx.coroutines.delay
@@ -97,7 +107,7 @@ class How(val picture: HowPicture, val text: String)
 /** Everything the screen says. No word here may need explaining: nothing about servers, tokens or addresses. */
 class ConnectWords(
     val app: String,
-    val title: String = "Welcome to $app", val line: String = "Scan the code on your computer.",
+    val title: String = "Welcome to $app", val line: String = "Open $app on your computer and choose Pair a device.",
     val scan: String = "Scan the code", val type: String = "Type the code instead", val where: String = "Where do I find it?",
     val how: List<How> = listOf(How(HowPicture.APP, "Open $app on your computer."), How(HowPicture.MENU, "Go to Settings and choose Pair a device."), How(HowPicture.CODE, "Point this phone at the code it shows.")),
     val code: String = "The code", val use: String = "Connect", val other: String = "Other ways to connect",
@@ -107,19 +117,50 @@ class ConnectWords(
 )
 
 /**
+ * Nobody has chosen a look yet when they first connect, so the screen goes through all of them by itself: a show of what the app can be. Give `style` to [KitTheme]
+ * and the tour to [ConnectPage]. With a look `chosen` before (signed out and back in) it stays on that one. It waits while a finger is down and while anything
+ * else goes on, and stands still for somebody who wants no motion or has the screen read out. The look it ends on is a good one for the app to open in.
+ */
+@Stable
+class Tour internal constructor(chosen: String?, first: String, internal val each: Float) {
+    var style by mutableStateOf(chosen ?: first); private set
+    internal val runs = chosen == null
+    private var left = each
+    internal fun pass(dt: Float) { left -= dt; if (left <= 0f) { left = each; style = LOOKS[(LOOKS.indexOfFirst { it.id == style } + 1) % LOOKS.size].id } }
+    internal fun wait() { left = each }
+}
+/** `each`: seconds for a look */
+@Composable
+fun rememberTour(chosen: String?, first: String = LOOKS.first().id, each: Float = 9f): Tour = remember(chosen, first, each) { Tour(chosen, first, each) }
+
+/** A theme as it was, so that the look before stays while the next one spreads over it. */
+private class Worn(val palette: Palette, val look: Look, val scheme: ColorScheme, val type: Typography, val shapes: Shapes, val motion: MotionScheme, val touch: Indication) { val key = "${look.id} ${palette.id}" }
+
+@Composable
+private fun worn() = Worn(LocalPalette.current, LocalLook.current, MaterialTheme.colorScheme, MaterialTheme.typography, MaterialTheme.shapes, MaterialTheme.motionScheme, LocalIndication.current)
+
+@Composable
+private fun Worn.Wear(content: @Composable () -> Unit) = CompositionLocalProvider(LocalPalette provides palette, LocalLook provides look) {
+    MaterialExpressiveTheme(colorScheme = scheme, typography = type, shapes = shapes, motionScheme = motion) { CompositionLocalProvider(LocalContentColor provides palette.fg, LocalIndication provides touch, content = content) }
+}
+
+/**
  * The whole screen. `emblem` is drawn at the size it is given. `scan` opens the camera; `code` takes what was typed and gives back what is wrong with it, or null.
  * `other`: the app's own fields for the few who need them. `opened` is called once the moment of success is over; `back` puts a failure away.
  */
 @Composable
-fun ConnectPage(words: ConnectWords, state: Joining, things: List<Thing>, scan: () -> Unit, code: (String) -> String?, copy: (String) -> Unit, back: () -> Unit, opened: () -> Unit, other: @Composable ColumnScope.() -> Unit, emblem: @Composable (Dp) -> Unit) {
-    val behind = rememberLayerBackdrop()
+fun ConnectPage(words: ConnectWords, state: Joining, things: List<Thing>, scan: () -> Unit, code: (String) -> String?, copy: (String) -> Unit, back: () -> Unit, opened: () -> Unit, tour: Tour? = null, other: @Composable ColumnScope.() -> Unit, emblem: @Composable (Dp) -> Unit) {
     var typing by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
     val still = remember { !ValueAnimator.areAnimatorsEnabled() }
     val stage = remember { Stage() }
     val done by rememberUpdatedState(opened)
+    val context = LocalContext.current
+    val read = remember { context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true }
+    var down by remember { mutableStateOf(false) }
+    val busy by rememberUpdatedState(typing || asking || down || state != Joining.Welcome)
     LaunchedEffect(state) { if (state !is Joining.Welcome) { typing = false; asking = false }; if (state is Joining.Done) { delay(if (still) 900 else 1500); done() } }
-    LaunchedEffect(still) { if (!still) { var last = 0L; while (true) withFrameNanos { now -> val dt = if (last == 0L) 0f else ((now - last) / 1e9f).coerceAtMost(1 / 15f); last = now; stage.time += dt; stage.turn += dt * stage.pace } } }
+    LaunchedEffect(still, tour) { if (!still) { var last = 0L; while (true) withFrameNanos { now -> val dt = if (last == 0L) 0f else ((now - last) / 1e9f).coerceAtMost(1 / 15f); last = now; stage.time += dt; stage.turn += dt * stage.pace; stage.spread = (stage.spread + dt / 1.2f).coerceAtMost(1f); if (tour != null && tour.runs && !read) { if (busy) tour.wait() else tour.pass(dt) } } } }
     // while it works the things gather and go round faster; once it is in, they fly out; when it failed they hardly move
     LaunchedEffect(state) {
         val (near, pace) = when (state) { is Joining.Working -> 0.80f to 0.9f; is Joining.Done -> 2.6f to 0.5f; is Joining.Failed -> 1f to 0.03f; else -> 1f to 0.10f }
@@ -128,11 +169,43 @@ fun ConnectPage(words: ConnectWords, state: Joining, things: List<Thing>, scan: 
     }
     if (state is Joining.Failed) BackHandler { back() }
 
+    // the next look spreads out from the emblem over the one before, which stays under it until it is covered
+    val now = worn()
+    val looks = remember { mutableStateListOf(now) }
+    LaunchedEffect(now.key) {
+        if (looks.last().key == now.key) return@LaunchedEffect
+        if (!still && state == Joining.Welcome) { stage.spread = 0f; looks.removeAll { it.key == now.key }; looks.add(now); snapshotFlow { stage.spread }.first { it >= 1f } } else looks.add(now)
+        looks.removeRange(0, looks.size - 1)
+    }
+    val scroll = rememberScrollState()
+    Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) down = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed } } }) {
+        looks.forEachIndexed { i, look -> key(look.key) {
+            val top = i == looks.lastIndex
+            Box(Modifier.fillMaxSize().then(if (top) Modifier else Modifier.clearAndSetSemantics { }).graphicsLayer { compositingStrategy = if (top && looks.size > 1) CompositingStrategy.Offscreen else CompositingStrategy.Auto }.drawWithContent {
+                drawContent()
+                if (top && looks.size > 1) {
+                    val t = stage.spread; val soft = 120.dp.toPx()
+                    val r = (t * t * (3 - 2 * t) * (size.width + size.height + soft)).coerceAtLeast(1f)
+                    drawRect(Brush.radialGradient(0f to Color.Black, ((r - soft) / r).coerceAtLeast(0f) to Color.Black, 1f to Color.Transparent, center = stage.middle, radius = r), blendMode = BlendMode.DstIn)
+                }
+            }) { look.Wear { Scene(words, state, things, stage, still, scroll, scan, { typing = true }, { asking = true }, copy, emblem) } }
+        } }
+    }
+    if (typing) TypeCode(words, code, { typing = false }, other)
+    if (asking) WhereIsIt(words, emblem) { asking = false }
+}
+
+/** One picture of the screen in the look that is worn. The words and the button are measured alike in every look, so that nothing one reaches for moves. */
+@Composable
+private fun Scene(words: ConnectWords, state: Joining, things: List<Thing>, stage: Stage, still: Boolean, scroll: ScrollState, scan: () -> Unit, type: () -> Unit, where: () -> Unit, copy: (String) -> Unit, emblem: @Composable (Dp) -> Unit) {
+    val behind = rememberLayerBackdrop()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth > maxHeight && maxHeight < 520.dp
         Box(Modifier.fillMaxSize().layerBackdrop(behind).wash().clearAndSetSemantics { }) { Things(things, stage) }
         val high = maxHeight
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        val welcome = state == Joining.Welcome
+        val room = Triple(maxWidth, maxHeight, LocalDensity.current)
+        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
             Layout(
                 {
                     BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().onGloballyPositioned { stage.middle = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f) }, contentAlignment = Alignment.Center) {
@@ -140,7 +213,7 @@ fun ConnectPage(words: ConnectWords, state: Joining, things: List<Thing>, scan: 
                         with(LocalDensity.current) { SideEffect { stage.radius = r.toPx(); stage.wide = maxWidth.toPx(); stage.high = maxHeight.toPx() } }
                         Heart(r * 2, behind, stage, still, state is Joining.Done) { emblem(it) }
                     }
-                    Box(Modifier.safeDrawingPadding().padding(horizontal = 24.dp).padding(bottom = 12.dp), contentAlignment = Alignment.Center) { Says(words, state, scan, { typing = true }, { asking = true }, copy) }
+                    Box(Modifier.safeDrawingPadding().padding(horizontal = 24.dp).padding(bottom = 12.dp), contentAlignment = Alignment.Center) { Says(words, state, scan, type, where, copy) }
                 },
                 Modifier.fillMaxWidth(),
             ) { m, c ->
@@ -152,14 +225,15 @@ fun ConnectPage(words: ConnectWords, state: Joining, things: List<Thing>, scan: 
                     layout(c.maxWidth, tall) { scene.place(0, 0); text.place(half, (tall - text.height) / 2) }
                 } else {
                     val text = m[1].measure(Constraints(c.maxWidth, c.maxWidth))
-                    val scene = m[0].measure(Constraints.fixed(c.maxWidth, maxOf(full - text.height, 230.dp.roundToPx())))
-                    layout(c.maxWidth, scene.height + text.height) { scene.place(0, 0); text.place(0, scene.height) }
+                    // a font that needs a line more must not move the emblem: every look leaves room for the tallest so far
+                    if (stage.room != room) { stage.room = room; stage.tallest = 0 }
+                    val low = if (welcome) maxOf(text.height, stage.tallest).also { stage.tallest = it } else text.height
+                    val scene = m[0].measure(Constraints.fixed(c.maxWidth, maxOf(full - low, 230.dp.roundToPx())))
+                    layout(c.maxWidth, scene.height + low) { scene.place(0, 0); text.place(0, scene.height + low - text.height) }
                 }
             }
         }
     }
-    if (typing) TypeCode(words, code, { typing = false }, other)
-    if (asking) WhereIsIt(words, emblem) { asking = false }
 }
 
 /** What moves. Only read while drawing or placing, so that a picture costs no new composition. */
@@ -173,6 +247,9 @@ private class Stage {
     var middle by mutableStateOf(Offset.Zero)
     var radius by mutableFloatStateOf(0f)
     var wide = 0f; var high = 0f
+    /** how far the next look has spread over the one before */
+    var spread by mutableFloatStateOf(1f)
+    var room: Any? = null; var tallest = 0
     /** how far a finger has pulled the emblem from its place */
     var pull by mutableStateOf(Offset.Zero)
 }
@@ -190,7 +267,7 @@ private fun Things(things: List<Thing>, stage: Stage) {
             val at = i / 2; val many = if (near) inner else things.size - inner
             // the near ones pass right at the edge of the emblem, where the glass bends them; the far ones go the other way round
             val a = 2 * PI.toFloat() * at / many + (if (near) stage.turn else -stage.turn * 0.7f + 0.55f) - 0.5f
-            val far = stage.radius * (if (!near) 1.66f else if (l.glass) 0.90f else 1.24f) * stage.near
+            val far = stage.radius * (if (!near) 1.66f else if (l.glass) 0.86f else 1.24f) * stage.near
             val bob = sin(stage.time * 0.9f + i * 1.7f) * 5.dp.toPx()
             val x = cos(a) * far * (if (near) 1f else 0.94f); val y = sin(a) * far * (if (near) 1f else 0.9f) + bob
             translationX = stage.middle.x + x - stage.pull.x * 0.12f - this.size.width / 2
@@ -234,7 +311,7 @@ private fun Heart(size: Dp, behind: LayerBackdrop, stage: Stage, still: Boolean,
         val swell: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit = { scaleX = pop.value; scaleY = pop.value }
         when {
             l.glass && GlassStage.panes > 0 -> Box(Modifier.matchParentSize().drawBackdrop(behind, { CircleShape }, layerBlock = swell, onDrawSurface = { drawRect(p.surface.copy(alpha = if (Build.VERSION.SDK_INT >= 33) 0.10f else 0.45f)) }, effects = {
-                vibrancy(); blur(1.5.dp.toPx()); lens(this.size.minDimension * 0.17f, this.size.minDimension * 0.20f, depthEffect = true, chromaticAberration = true)
+                vibrancy(); lens(this.size.minDimension * 0.13f, this.size.minDimension * 0.14f, depthEffect = true, chromaticAberration = true)
             }))
             l.glass -> Box(Modifier.matchParentSize().clip(CircleShape).background(p.surface.copy(alpha = 0.6f)))
             l.expressive -> Box(Modifier.matchParentSize().graphicsLayer(swell).morph(MaterialShapes.Cookie12Sided, MaterialShapes.Cookie12Sided, p.ex.pc, { stage.time * 6f }))
@@ -258,9 +335,9 @@ private fun Says(words: ConnectWords, state: Joining, scan: () -> Unit, type: ()
                 is Joining.Failed -> words.failed to now.why
             }
             Column(Modifier.semantics(mergeDescendants = true) { heading(); if (now != Joining.Welcome) liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = if (LocalLook.current.expressive) FontWeight.ExtraBold else null, textAlign = TextAlign.Center)
+                Text(title, style = MaterialTheme.typography.headlineMedium.copy(fontSize = 28.sp, lineHeight = 34.sp), fontWeight = if (LocalLook.current.expressive) FontWeight.ExtraBold else null, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(8.dp))
-                Text(line, style = MaterialTheme.typography.bodyLarge, color = p.muted, textAlign = TextAlign.Center)
+                Text(line, style = MaterialTheme.typography.bodyLarge.copy(letterSpacing = 0.sp), color = p.muted, textAlign = TextAlign.Center)
             }
             when (now) {
                 Joining.Welcome -> {
