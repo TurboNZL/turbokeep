@@ -97,12 +97,12 @@ class How(val picture: HowPicture, val text: String)
 /** Everything the screen says. No word here may need explaining: nothing about servers, tokens or addresses. */
 class ConnectWords(
     val app: String,
-    val title: String = "Welcome to $app", val line: String = "Scan the code on your computer to get started.",
+    val title: String = "Welcome to $app", val line: String = "Scan the code on your computer.",
     val scan: String = "Scan the code", val type: String = "Type the code instead", val where: String = "Where do I find it?",
     val how: List<How> = listOf(How(HowPicture.APP, "Open $app on your computer."), How(HowPicture.MENU, "Go to Settings and choose Pair a device."), How(HowPicture.CODE, "Point this phone at the code it shows.")),
     val code: String = "The code", val use: String = "Connect", val other: String = "Other ways to connect",
-    val looking: String = "Just a moment", val found: (String) -> String = { "Found $it" }, val connecting: String = "Connecting…",
-    val done: String = "You're in", val opening: (String) -> String = { "Opening $it" },
+    val looking: String = "Just a moment", val connecting: String = "Connecting…", val found: String = "Found it. Connecting…",
+    val done: String = "You're in", val opening: (String) -> String = { "$it is ready." },
     val failed: String = "That didn't work", val details: String = "Details", val copy: String = "Copy",
 )
 
@@ -135,8 +135,8 @@ fun ConnectPage(words: ConnectWords, state: Joining, things: List<Thing>, scan: 
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Layout(
                 {
-                    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { stage.middle = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f) }, contentAlignment = Alignment.Center) {
-                        val r = (minOf(maxWidth, maxHeight) * 0.27f).coerceIn(56.dp, 116.dp)
+                    BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().onGloballyPositioned { stage.middle = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f) }, contentAlignment = Alignment.Center) {
+                        val r = (minOf(maxWidth, maxHeight) * 0.30f).coerceIn(56.dp, 126.dp)
                         with(LocalDensity.current) { SideEffect { stage.radius = r.toPx(); stage.wide = maxWidth.toPx(); stage.high = maxHeight.toPx() } }
                         Heart(r * 2, behind, stage, still, state is Joining.Done) { emblem(it) }
                     }
@@ -190,7 +190,7 @@ private fun Things(things: List<Thing>, stage: Stage) {
             val at = i / 2; val many = if (near) inner else things.size - inner
             // the near ones pass right at the edge of the emblem, where the glass bends them; the far ones go the other way round
             val a = 2 * PI.toFloat() * at / many + (if (near) stage.turn else -stage.turn * 0.7f + 0.55f) - 0.5f
-            val far = (if (near) stage.radius * 1.12f else stage.radius * 1.86f) * stage.near
+            val far = stage.radius * (if (!near) 1.66f else if (l.glass) 0.90f else 1.24f) * stage.near
             val bob = sin(stage.time * 0.9f + i * 1.7f) * 5.dp.toPx()
             val x = cos(a) * far * (if (near) 1f else 0.94f); val y = sin(a) * far * (if (near) 1f else 0.9f) + bob
             translationX = stage.middle.x + x - stage.pull.x * 0.12f - this.size.width / 2
@@ -198,14 +198,15 @@ private fun Things(things: List<Thing>, stage: Stage) {
             // nothing floats behind the words
             val low = (stage.high / 2 - y - this.size.height * 0.4f) / (this.size.height * 0.5f)
             alpha = low.coerceIn(0f, 1f) * (2.4f - stage.near).coerceIn(0f, 1f)
+            val s = (stage.radius / 118.dp.toPx()).coerceIn(0.6f, 1f); scaleX = s; scaleY = s
             rotationZ = sin(stage.time * 0.5f + i) * 8f
         }
         if (t.picture != null) Image(t.picture, null, place.clip(RoundedCornerShape(minOf(l.card, 16.dp))), contentScale = ContentScale.Crop)
         else if (l.expressive) {
-            val (fill, ink) = when (i % 3) { 0 -> p.ex.tc to p.ex.onTc; 1 -> p.ex.sc to p.ex.onSc; else -> p.ex.pc to p.ex.onPc }
+            val (fill, ink) = when (i % 4) { 0 -> p.accent to p.accentInk; 1 -> if (p.dark) p.ex.onTc.mix(p.ex.tc, 0.15f) to p.ex.tc else p.ex.tc to p.ex.onTc; 2 -> if (p.dark) p.ex.onSc.mix(p.ex.sc, 0.15f) to p.ex.sc else p.ex.sc to p.ex.onSc; else -> p.ex.tc.mix(p.accent, 0.3f) to p.ex.onTc }
             Box(place, contentAlignment = Alignment.Center) { Box(Modifier.matchParentSize().morph(shapes[i % shapes.size], shapes[i % shapes.size], fill, { stage.time * (if (near) 9f else -7f) })); Glyph(t.icon, null, Modifier.size(size * 0.42f), ink) }
         } else if (l.glass) {
-            val c = listOf(p.accent, p.top, p.good, p.warn, p.bad)[i % 5]
+            val c = listOf(p.good, p.accent, p.warn, p.top, p.bad, p.good, p.accent, p.warn)[i % 8]
             Box(place.clip(CircleShape).background(Brush.linearGradient(listOf(c.mix(Color.White, 0.18f), c.mix(p.bg, if (p.dark) 0.38f else 0.10f)))), contentAlignment = Alignment.Center) { Glyph(t.icon, null, Modifier.size(size * 0.46f), Color.White) }
         } else {
             val shape = RoundedCornerShape(minOf(l.card, size / 2))
@@ -233,13 +234,13 @@ private fun Heart(size: Dp, behind: LayerBackdrop, stage: Stage, still: Boolean,
         val swell: androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit = { scaleX = pop.value; scaleY = pop.value }
         when {
             l.glass && GlassStage.panes > 0 -> Box(Modifier.matchParentSize().drawBackdrop(behind, { CircleShape }, layerBlock = swell, onDrawSurface = { drawRect(p.surface.copy(alpha = if (Build.VERSION.SDK_INT >= 33) 0.10f else 0.45f)) }, effects = {
-                vibrancy(); blur(1.5.dp.toPx()); lens(this.size.minDimension * 0.24f, this.size.minDimension * 0.46f, depthEffect = true, chromaticAberration = true)
+                vibrancy(); blur(1.5.dp.toPx()); lens(this.size.minDimension * 0.17f, this.size.minDimension * 0.20f, depthEffect = true, chromaticAberration = true)
             }))
             l.glass -> Box(Modifier.matchParentSize().clip(CircleShape).background(p.surface.copy(alpha = 0.6f)))
             l.expressive -> Box(Modifier.matchParentSize().graphicsLayer(swell).morph(MaterialShapes.Cookie12Sided, MaterialShapes.Cookie12Sided, p.ex.pc, { stage.time * 6f }))
             else -> { val shape = RoundedCornerShape(minOf(l.card * 1.6f, size / 2)); Box(Modifier.matchParentSize().graphicsLayer(swell).padding(size * 0.08f).clip(shape).background(l.menuFill(p)).then((l.menuLine(p) ?: l.cardLine(p))?.let { Modifier.border(1.dp, it, shape) } ?: Modifier)) }
         }
-        Box(Modifier.graphicsLayer(swell)) { emblem(size * 0.60f) }
+        Box(Modifier.graphicsLayer(swell)) { emblem(size * (if (l.glass) 0.50f else 0.58f)) }
         val tick by animateFloatAsState(if (done) 1f else 0f, spring(dampingRatio = 0.5f, stiffness = 380f), label = "tick")
         Box(Modifier.align(Alignment.BottomEnd).offset(x = -size * 0.04f, y = -size * 0.04f).size(size * 0.27f).graphicsLayer { scaleX = tick; scaleY = tick; alpha = tick.coerceIn(0f, 1f) }.clip(if (l.glass || l.expressive) CircleShape else RoundedCornerShape(minOf(l.control, size * 0.135f))).background(p.accent), contentAlignment = Alignment.Center) { Glyph(R.drawable.kit_check, null, Modifier.size(size * 0.15f), p.accentInk) }
     }
@@ -252,7 +253,7 @@ private fun Says(words: ConnectWords, state: Joining, scan: () -> Unit, type: ()
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             val (title, line) = when (now) {
                 Joining.Welcome -> words.title to words.line
-                is Joining.Working -> (now.found?.let(words.found) ?: words.looking) to words.connecting
+                is Joining.Working -> if (now.found != null) now.found to words.found else words.looking to words.connecting
                 is Joining.Done -> words.done to words.opening(now.found)
                 is Joining.Failed -> words.failed to now.why
             }
@@ -264,14 +265,14 @@ private fun Says(words: ConnectWords, state: Joining, scan: () -> Unit, type: ()
             when (now) {
                 Joining.Welcome -> {
                     Spacer(Modifier.height(28.dp))
-                    KButton(words.scan, Modifier.fillMaxWidth().heightIn(min = 58.dp), strong = true, icon = R.drawable.kit_scan_line, onClick = scan)
+                    KButton(words.scan, Modifier.fillMaxWidth().heightIn(min = 58.dp), strong = true, big = true, icon = R.drawable.kit_scan_line, onClick = scan)
                     Spacer(Modifier.height(8.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) { Quiet(words.type, type); Quiet(words.where, where) }
                 }
                 is Joining.Failed -> {
                     var open by remember { mutableStateOf(false) }
                     Spacer(Modifier.height(24.dp))
-                    KButton(now.fix, Modifier.fillMaxWidth().heightIn(min = 58.dp), strong = true, onClick = now.help)
+                    KButton(now.fix, Modifier.fillMaxWidth().heightIn(min = 58.dp), strong = true, big = true, onClick = now.help)
                     if (now.detail.isNotEmpty()) {
                         Spacer(Modifier.height(8.dp))
                         Quiet(words.details) { open = !open }
@@ -328,7 +329,7 @@ private fun Shown(what: HowPicture, emblem: @Composable (Dp) -> Unit) {
             when (what) {
                 HowPicture.APP -> { bar(12f, 70f, 108f, 6f); bar(28f, 60f, 76f, 5f) }
                 HowPicture.MENU -> { for (i in 0..3) bar(10f, 22f + i * 15f, 26f, 6f, if (i == 3) p.accent else soft); for (i in 0..3) { val on = i == 1; bar(46f, 20f + i * 15f, 76f, 11f, if (on) p.accent else soft, 4f); if (on) bar(52f, 23.5f + i * 15f, 34f, 4f, p.accentInk) } }
-                HowPicture.CODE -> { code(Offset(22f * u, 21f * u), 56f * u); phone(p, page, u) }
+                HowPicture.CODE -> { code(Offset(16f * u, 24f * u), 52f * u); phone(p, page, u) }
             }
         }
         if (what == HowPicture.APP) Box(Modifier.offset(y = (-6).dp)) { emblem(36.dp) }
