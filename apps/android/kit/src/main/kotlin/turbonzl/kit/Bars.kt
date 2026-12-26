@@ -76,7 +76,7 @@ private fun DockIcon(item: DockItem, size: Dp, ink: Color, modifier: Modifier = 
     val p = LocalPalette.current
     Glyph(item.icon, null, Modifier.size(size), ink)
     // it hangs over the corner and takes no room, so that nothing moves when a number comes or goes
-    if (item.count > 0) Box(Modifier.align(Alignment.TopEnd).wrapContentSize(Alignment.CenterStart, unbounded = true).offset(x = (-7).dp, y = (-5).dp).height(16.dp).widthIn(min = 16.dp).clip(RoundedCornerShape(minOf(LocalLook.current.control, 8.dp))).background(p.accent).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+    if (item.count > 0) Box(Modifier.align(Alignment.TopStart).offset(x = size - 8.dp, y = (-6).dp).wrapContentSize(Alignment.TopStart, unbounded = true).height(16.dp).widthIn(min = 16.dp).clip(RoundedCornerShape(minOf(LocalLook.current.control, 8.dp))).background(p.accent).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
         Text(if (item.count > 99) "99+" else "${item.count}", color = p.accentInk, fontSize = 10.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
     }
 }
