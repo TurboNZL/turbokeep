@@ -17,6 +17,15 @@ def press(text):
     x, y = node(text); adb("shell", "input", "tap", str(x), str(y)); time.sleep(4)
 def film(name, seconds, script="true"):
     adb("shell", f"({script}) & screenrecord --time-limit {seconds} --bit-rate 16000000 /sdcard/r.mp4; wait"); open(f"shots/{name}.mp4", "wb").write(adb("exec-out", "cat", "/sdcard/r.mp4"))
+start("after", "--es", "cover", "bright", "--es", "style", "liquid"); x, y = node("Home")
+def visits(what, press, times):
+    adb("logcat", "-c")
+    for _ in range(times): adb("shell", press); time.sleep(1.5)
+    time.sleep(3); print("DOCK", what, "x", times, "->", len(re.findall(r"visit 0", adb("logcat", "-d", "-s", "DOCK").decode())))
+visits("tap on the open page", f"input tap {x} {y}", 25)
+visits("a tap of 200 ms", f"input swipe {x} {y} {x} {y} 200", 25)
+visits("a hold of 900 ms", f"input swipe {x} {y} {x} {y} 900", 10)
+raise SystemExit
 adb("shell", "wm", "size", "540x1200"); adb("shell", "wm", "density", "210"); join("liquid", "tour"); film("rec-tour", 175)
 adb("shell", "wm", "size", "reset"); adb("shell", "wm", "density", "reset")
 join("liquid", "tour"); press("Type the code instead"); time.sleep(4); shot("tour-typing-1"); time.sleep(40); shot("tour-typing-2")
