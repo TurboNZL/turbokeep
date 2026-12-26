@@ -26,6 +26,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -71,13 +80,30 @@ fun Modifier.wash(whole: Boolean = true): Modifier {
 /** One page in the dock; `count`: how many things wait there, 0 shows nothing. */
 data class DockItem(@DrawableRes val icon: Int, val label: String, val count: Int = 0)
 
+/** The copy of the pages that shows in the glass dock's lens is painted in one colour, the accent: there a number on its badge has to be a hole. */
+internal val LocalOneColour = staticCompositionLocalOf { false }
+
+/** The number hangs outside the icon's upper corner, with a gap cut out of the icon around it, so that the icon stays whole. It takes no room: nothing moves when a number comes or goes. */
 @Composable
 private fun DockIcon(item: DockItem, size: Dp, ink: Color, modifier: Modifier = Modifier) = Box(modifier) {
+    if (item.count <= 0) { Glyph(item.icon, null, Modifier.size(size), ink); return@Box }
     val p = LocalPalette.current
-    Glyph(item.icon, null, Modifier.size(size), ink)
-    // it hangs over the corner and takes no room, so that nothing moves when a number comes or goes
-    if (item.count > 0) Box(Modifier.align(Alignment.TopStart).offset(x = size - 8.dp, y = (-6).dp).wrapContentSize(Alignment.TopStart, unbounded = true).height(16.dp).widthIn(min = 16.dp).clip(RoundedCornerShape(minOf(LocalLook.current.control, 8.dp))).background(p.accent).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
-        Text(if (item.count > 99) "99+" else "${item.count}", color = p.accentInk, fontSize = 10.sp, lineHeight = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+    val hole = LocalOneColour.current
+    val high = 14.dp; val x = size - 4.dp; val y = (-6).dp; val gap = 2.dp
+    val round = minOf(LocalLook.current.control, high / 2)
+    var wide by remember { mutableIntStateOf(0) }
+    Glyph(item.icon, null, Modifier.size(size).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+        drawContent()
+        val w = maxOf(wide.toFloat(), high.toPx()) + 2 * gap.toPx(); val left = (x - gap).toPx()
+        drawRoundRect(Color.Black, Offset(if (layoutDirection == LayoutDirection.Ltr) left else this.size.width - left - w, (y - gap).toPx()), Size(w, (high + gap * 2).toPx()), CornerRadius((round + gap).toPx()), blendMode = BlendMode.Clear)
+    }, ink)
+    Box(Modifier.align(Alignment.TopStart).offset(x = x, y = y).wrapContentSize(Alignment.TopStart, unbounded = true).onSizeChanged { wide = it.width }.height(high).widthIn(min = high)
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.clip(RoundedCornerShape(round)).background(p.accent).padding(horizontal = if (item.count > 9) 4.dp else 0.dp), contentAlignment = Alignment.Center) {
+        val small = with(LocalDensity.current) { 9.5.dp.toSp() } // the badge does not grow with the phone's text size, so neither does what is in it
+        Text(if (item.count > 99) "99+" else "${item.count}", if (hole) Modifier.drawWithContent {
+            val canvas = drawContext.canvas
+            canvas.saveLayer(Rect(Offset.Zero, this.size), Paint().apply { blendMode = BlendMode.DstOut }); drawContent(); canvas.restore()
+        } else Modifier, color = p.accentInk, fontSize = small, lineHeight = small, letterSpacing = 0.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
     }
 }
 
