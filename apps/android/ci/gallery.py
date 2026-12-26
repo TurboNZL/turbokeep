@@ -8,6 +8,11 @@ def start(kit, *extra):
     adb("shell", "am", "start", "-W", "-n", f"{app}/gallery.Main", *extra); time.sleep(6); return app
 for kit in ("before", "after"): print(adb("install", "-r", f"out/{kit}.apk").decode())
 adb("shell", "cmd", "uimode", "night", "yes")
+for style in ("liquid", "expressive", "groove", "jam", "play", "wired"):
+    for palette in ("purple", "purple-light"):
+        for spot in (0, 2):
+            start("after", "--es", "style", style, "--es", "palette", palette, "--es", "cover", "lights", "--ei", "spot", str(spot)); shot(f"badge-{style}-{palette}-{spot}")
+raise SystemExit
 for palette in ("purple", "purple-light"):
     for cover in ("bright", "dark", "lights"):
         for kit in ("before", "after"):

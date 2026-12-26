@@ -37,7 +37,7 @@ class Main : ComponentActivity() {
         setContent { KitTheme(intent.getStringExtra("style") ?: "liquid", intent.getStringExtra("palette") ?: "purple", false, palettes) {
             val p = LocalPalette.current
             val behind = rememberLayerBackdrop(); val menus = remember { Menus() }; val layers = remember { Layers() }
-            var spot by remember { mutableIntStateOf(0) }
+            var spot by remember { mutableIntStateOf(intent.getIntExtra("spot", 0)) }
             LaunchedEffect(Unit) { GlassStage.open() }
             val items = listOf("Play next" to null, "Add to playlist" to null, "Go to album" to null, "Share" to null, "Download" to null, "Remove" to null).mapIndexed { i, (l, _) -> MenuItem(l, bad = i == 5, on = i == 1, group = i == 3) { } }
             CompositionLocalProvider(LocalMenus provides menus, LocalLayers provides layers) { Box(Modifier.fillMaxSize()) {
@@ -53,7 +53,7 @@ class Main : ComponentActivity() {
                         for (i in 1..4) Row(Modifier.fillMaxWidth().card().padding(12.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("A song with a name $i"); Small("Some artist") }; IconKey(R.drawable.kit_arrow_up, "Up") {} }
                     }
                 }
-                Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp)) { Dock(listOf(DockItem(R.drawable.kit_arrow_up, "Home"), counted(R.drawable.kit_chevron_down, "Library", 5), DockItem(R.drawable.kit_arrow_left, "Queue"), DockItem(R.drawable.kit_trash_2, "Settings")), spot, behind) { spot = it } }
+                Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp)) { Dock(listOf(counted(R.drawable.kit_trash_2, "Home", 5), counted(R.drawable.kit_plus, "Library", 12), counted(R.drawable.kit_arrow_left, "Queue", 120), counted(R.drawable.kit_trash_2, "Settings", 3)), spot, behind) { spot = it } }
                 LayerHost(layers, behind); MenuHost(menus, behind)
             } }
         } }
