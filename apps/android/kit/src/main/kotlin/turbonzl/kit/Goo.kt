@@ -170,6 +170,9 @@ class Goo(private val from: Rect, var panel: Rect, private val corner: Float, pr
     /** Bends what is behind at the edge of the whole shape, the neck too (Android 13 and later). `at`: where the picture starts in the window. */
     fun BackdropEffectScope.bend(at: Offset, high: Float, amount: Float, fill: Color, dark: Boolean) {
         val loose = loose()
+        // small glass bends less, as the button does; and not in its very first picture, where the button's own label is still behind it
+        val rim = minOf(high, menu.hx, menu.hy).coerceAtLeast(1f)
+        val by = amount * rim / high * smooth(0f, 0.04f, open.x)
         val pad = padding
         runtimeShaderEffect("Goo", BEND, "content") {
             setFloatUniform("origin", at.x - pad, at.y - pad)
@@ -177,7 +180,7 @@ class Goo(private val from: Rect, var panel: Rect, private val corner: Float, pr
             setFloatUniform("menu", menu.cx, menu.cy, menu.hx, menu.hy)
             setFloatUniform("radii", tail.r, menu.r)
             setFloatUniform("neck", soft, neckAt, neckWide)
-            setFloatUniform("rim", high, amount)
+            setFloatUniform("rim", rim, by)
             setFloatUniform("dark", if (dark) 1f else 0f)
             setFloatUniform("loose", loose)
             setFloatUniform("dp", d)
