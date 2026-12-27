@@ -4,6 +4,7 @@
 package app.turbokeep.android.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.*
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
@@ -36,10 +37,12 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
+import app.turbokeep.android.MainActivity
 import app.turbokeep.android.R
+import app.turbokeep.android.core.Fix
 import app.turbokeep.android.core.Page
 import app.turbokeep.android.core.Tag
-import app.turbokeep.android.core.readPairCode
+import app.turbokeep.android.core.codeProblem
 import turbonzl.kit.*
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -47,16 +50,23 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 @Composable
 fun App(store: Store) {
-    KitTheme(store.style, store.palette, store.follow, store.palettes, store::wear) {
+    val chosen = remember(store.connected) { store.prefs.style.ifEmpty { null } }
+    val tour = rememberTour(chosen, first = store.style) // until somebody has chosen a look, the first screen shows them all
+    var worn by remember { mutableStateOf<Pair<Palette, Look>?>(null) }
+    LaunchedEffect(worn, store.connected) { if (store.connected) worn?.let { store.wear(it.first, it.second) } }
+    KitTheme(if (store.connected) store.style else tour.style, store.palette, store.follow, store.palettes, { p, l -> worn = p to l }) {
         Box(Modifier.fillMaxSize().background(LocalPalette.current.bg)) {
-            if (!store.connected) Connect(store) else Main(store)
-            store.pairing?.let { p ->
-                Ask(
-                    onDismiss = { store.pairing = null }, title = "Pair this phone?", icon = R.drawable.ic_l_link_2,
-                    confirm = { KButton("Connect", strong = true) { store.pair(p) } },
-                ) { Text("It will connect to ${p.url}${if (p.cfId.isEmpty()) "" else ", with a Cloudflare Access service token"}. Only say yes if you made this code yourself." + if (store.connected) " It replaces the connection this phone has now." else "") }
-            }
+            if (!store.connected) First(store, tour) else { Main(store); PairAsk(store) }
         }
+    }
+}
+
+/** A link can come from anywhere, so it is asked about; it says where it leads. */
+@Composable
+private fun PairAsk(store: Store) {
+    val p = store.pairing ?: return
+    Ask(onDismiss = { store.pairing = null }, title = "Connect this phone?", icon = R.drawable.ic_l_link_2, confirm = { KButton("Connect", strong = true) { store.pair(p) } }) {
+        Text("It will connect to ${p.url}. Only say yes if you made this code yourself." + if (store.connected) " It replaces the connection this phone has now." else "")
     }
 }
 
@@ -195,37 +205,57 @@ private fun Composer(store: Store, behind: LayerBackdrop, modifier: Modifier, jo
     if (picking) TagPicker(store, emptyList(), send = true, onDismiss = { picking = false }) { picking = false; store.add(it) }
 }
 
-/** The connection: a pairing code (or its QR code, through the camera), or the address and a sign-in. */
+private val THINGS = listOf(R.drawable.ic_l_list_checks, R.drawable.ic_l_shopping_cart, R.drawable.ic_l_calendar_clock, R.drawable.ic_l_book_open, R.drawable.ic_l_tags, R.drawable.ic_l_pin, R.drawable.ic_l_pencil, R.drawable.ic_l_archive).map { Thing(it) }
+private const val MAKE = "Open Settings, then This app, and press Make a code."
+private val HOW = listOf(How(HowPicture.APP, "Open TurboKeep on your computer."), How(HowPicture.MENU, MAKE), How(HowPicture.CODE, "Point this phone at the picture it shows."))
+
+/** The first screen; the kit draws it. An address and a password are for the few, behind "Other ways to connect". */
 @Composable
-private fun Connect(store: Store) {
-    val p = LocalPalette.current
+private fun First(store: Store, tour: Tour) {
+    val behind = rememberLayerBackdrop()
+    val layers = remember { Layers() }
+    val activity = LocalActivity.current as? MainActivity
+    val scan = { activity?.scan(); Unit }
+    if (LocalLook.current.glass) LaunchedEffect(Unit) { GlassStage.open() }
+    val words = remember(store.turnedOut) {
+        if (store.turnedOut) ConnectWords("TurboKeep", title = "Welcome back", line = "This phone was signed out. Make a new code in TurboKeep on your computer.", how = HOW)
+        else ConnectWords("TurboKeep", line = "Open TurboKeep on your computer and make a code for this phone.", how = HOW)
+    }
+    val state = remember(store.failure, store.busy, store.joined) {
+        val f = store.failure
+        when {
+            store.joined -> Joining.Done("Your list")
+            store.busy -> Joining.Working()
+            f != null -> Joining.Failed(f.why, f.fix.label, f.detail) { when (f.fix) { Fix.AGAIN -> store.tryAgain(); Fix.SCAN -> { store.startAgain(); scan() }; Fix.START -> store.startAgain() } }
+            else -> Joining.Welcome
+        }
+    }
+    // kept here: a sign-in that failed closes the sheet, and nobody wants to type it all again
     val before = store.prefs
-    var code by remember { mutableStateOf("") }
     var url by remember { mutableStateOf(before.serverUrl) }
     var user by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var access by remember { mutableStateOf(before.cfId.isNotEmpty()) }
     var cfId by remember { mutableStateOf(before.cfId) }
     var cfSecret by remember { mutableStateOf(before.cfSecret) }
-    Column(Modifier.fillMaxSize().wash().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("TurboKeep", style = MaterialTheme.typography.headlineMedium)
-        store.connectError?.let { Text(it, color = p.bad) }
-        if (store.busy) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { Loading(Modifier.size(32.dp)); Text("Connecting…") }
-        Section("Pair with a code") {
-            Small("In TurboKeep in your browser, open Settings > This app > Pair a phone. Point this phone's camera at the picture, or paste the code here.")
-            KField(code, { code = it }, "Pairing code", single = false)
-            KButton("Pair", Modifier.fillMaxWidth(), strong = true, enabled = code.isNotBlank() && !store.busy) { readPairCode(code)?.let(store::pair) ?: run { store.connectError = "That is not a TurboKeep pairing code. They start with KEEP1-" } }
-        }
-        Section("Or sign in") {
-            KField(url, { url = it }, "Server address", keys = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
-            KField(user, { user = it }, "Username", keys = KeyboardOptions(autoCorrectEnabled = false))
-            KField(password, { password = it }, "Password", hide = PasswordVisualTransformation(), keys = KeyboardOptions(keyboardType = KeyboardType.Password))
-            Toggle("Behind Cloudflare Access", access) { access = it }
-            if (access) {
-                KField(cfId, { cfId = it }, "Service token: Client ID", keys = KeyboardOptions(autoCorrectEnabled = false))
-                KField(cfSecret, { cfSecret = it }, "Service token: Client secret", hide = PasswordVisualTransformation(), keys = KeyboardOptions(keyboardType = KeyboardType.Password))
+    CompositionLocalProvider(LocalLayers provides layers) { Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().then(if (layers.all.any { !it.leaving }) Modifier.clearAndSetSemantics { } else Modifier).layerBackdrop(behind)) {
+            ConnectPage(words, state, THINGS, scan = scan, code = { typed -> codeProblem(typed).also { if (it == null) store.scanned(typed) } }, copy = store::copy, back = store::startAgain, opened = { store.enter(tour.style) }, tour = tour, other = {
+                KField(url, { url = it }, "Address", keys = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
+                KField(user, { user = it }, "Username", keys = KeyboardOptions(autoCorrectEnabled = false))
+                KField(password, { password = it }, "Password", hide = PasswordVisualTransformation(), keys = KeyboardOptions(keyboardType = KeyboardType.Password))
+                Toggle("Behind Cloudflare Access", access) { access = it }
+                if (access) {
+                    KField(cfId, { cfId = it }, "Service token: Client ID", keys = KeyboardOptions(autoCorrectEnabled = false))
+                    KField(cfSecret, { cfSecret = it }, "Service token: Client secret", hide = PasswordVisualTransformation(), keys = KeyboardOptions(keyboardType = KeyboardType.Password))
+                }
+                KButton("Sign in", Modifier.fillMaxWidth(), strong = true, enabled = url.isNotBlank() && user.isNotBlank() && password.isNotEmpty()) { store.signIn(url, user, password, if (access) cfId else "", if (access) cfSecret else "") }
+            }) { size ->
+                // the emblem fills only the middle of its drawing
+                Box(Modifier.size(size), contentAlignment = Alignment.Center) { Image(painterResource(R.drawable.ic_launcher_foreground), "TurboKeep", Modifier.requiredSize(size * (108f / 55f))) }
             }
-            KButton("Sign in", Modifier.fillMaxWidth(), strong = true, enabled = url.isNotBlank() && user.isNotBlank() && password.isNotEmpty() && !store.busy) { store.signIn(url, user, password, if (access) cfId else "", if (access) cfSecret else "") }
         }
-    }
+        PairAsk(store)
+        LayerHost(layers, behind)
+    } }
 }

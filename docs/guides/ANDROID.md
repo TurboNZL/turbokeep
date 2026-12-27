@@ -21,7 +21,7 @@ Long-press the home screen, **Widgets**, **TurboKeep**. There are two.
 **TurboKeep note** shows **one note**, chosen when you add it (or later with Reconfigure), as lines that scroll when the note is long. **Open** (top right) opens that note in the app; **Refresh** (bottom right) as above.
 
 ## Pair the phone with a code
-In a browser, open Settings > This app > **Pair a phone** and press **Make a code**. Point the phone's camera at the QR code (the app asks before it connects), or copy the code and paste it on the app's first screen (later: Settings > This app > Server).
+In a browser, open Settings > This app > **Pair a phone** and press **Make a code**. In the app press **Scan the code** and point the phone at the picture (the phone's own camera works too; then the app asks before it connects), or copy the code and paste it on the app's first screen (later: Settings > This app > Server).
 
 - **Address:** use one that works from where the phone will be: the tunnel address for mobile data, not a home-network one.
 - **Behind Cloudflare Access**, the phone needs a **service token**: your browser gets through with your own sign-in, a phone cannot. Save its Client ID and Client secret in the same card. It is kept on your TurboKeep server and goes into every code you make. The server tries it first and gives no code when Access turns it away.
@@ -34,7 +34,7 @@ Swipe an item to the **right** to archive it and to the **left** to move it to t
 In any app, **Share > TurboKeep** adds the shared text to your list.
 
 ## Behind Cloudflare Access
-Setting it up is in [CLOUDFLARE_TUNNEL.md](CLOUDFLARE_TUNNEL.md). When the phone cannot connect, the app says which step failed:
+Setting it up is in [CLOUDFLARE_TUNNEL.md](CLOUDFLARE_TUNNEL.md). When the phone cannot connect, the app says so in a sentence; **Details** under it says which step failed:
 - **It has no service token:** the code was made without one. Save the token in the browser's Pair a phone card and make a new code.
 - **The service token is wrong, was replaced, or no Service Auth policy lets it in:** make a new token in Zero Trust, or add a policy with the action **Service Auth** that includes it to the application protecting **this** address (each hostname has its own), then save it and pair again.
 - **This code's sign-in is no longer valid:** the token was revoked: make a new code.

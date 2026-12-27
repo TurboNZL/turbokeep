@@ -130,3 +130,9 @@ This app is pinned to TurboNZL/turboengine (see `.turboengine.json`; `docs/devel
 - Dock counts sit outside the icon with a gap around them. The glass dock's lens shows a copy painted in one colour, so there the number is a hole in its badge.
 - The workflows stop when the signing key cannot be fetched. Before, a short 503 from GitHub meant an APK signed with the debug key, which cannot update the installed app.
 - Checked on an emulator only (no graphics card): all of `drive.py`, both covers, all six looks. Not on a real phone.
+
+## Session: the shared first screen (2026-12-27, kit from engine `9700d39`)
+- The connect page is the kit's `ConnectPage` (`First` in `ui/App.kt`): one button that scans, pasting a code a touch away, address and password behind "Other ways to connect". With no look chosen it goes through all six, and `Store.enter` keeps the one it showed last.
+- `core/Join.kt` turns what went wrong into one plain sentence and one button; the technical words go in `detail`. No sentence there may say token, server, address or Cloudflare (tested).
+- A code scanned or pasted in the app connects at once. One that comes in as a link still asks first, because a link can come from anywhere.
+- The scanner is `zxing-android-embedded`, as in TurboPantry and TurboViewer; the manifest turns off its sideways-only default.

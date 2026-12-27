@@ -9,11 +9,17 @@ import androidx.activity.viewModels
 import app.turbokeep.android.ui.App
 import app.turbokeep.android.ui.Store
 import app.turbokeep.android.update.AppUpdater
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 
 /** The app's one window (ui/App.kt). It can be opened on a note or a settings tab (the widgets do), and by a pairing link. */
 class MainActivity : ComponentActivity() {
     private val store: Store by viewModels()
     private var seen = false
+    private val scanner = registerForActivityResult(ScanContract()) { r -> r.contents?.let(store::scanned) }
+
+    /** the camera, for the code of Settings > This app > Pair a phone */
+    fun scan() = scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setBeepEnabled(false).setOrientationLocked(false).setPrompt("Point at the code on your computer"))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

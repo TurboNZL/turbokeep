@@ -54,7 +54,7 @@ export function PairPhoneCard() {
 
   return (
     <Section title="Pair a phone">
-      <p className="text-sm text-muted">Sets up the TurboKeep Android app in one go: point the phone's camera at the picture, or paste the code on the app's first screen.</p>
+      <p className="text-sm text-muted">Sets up the TurboKeep Android app in one go: press Scan the code on the app's first screen and point the phone at the picture, or paste the code there.</p>
       <label className="block space-y-1 text-sm">Address the phone should use<input className="input" value={address} placeholder="https://keep.example.com" onChange={(e) => { setAddress(e.target.value); setMade(null); }} /></label>
       <p className="text-xs text-muted">Use one that works from where the phone will be: the tunnel address for mobile data, not a home-network one.</p>
       <details className="rounded-theme border border-line p-3 text-sm" open={asking} onToggle={(e) => setAsking(e.currentTarget.open)}>

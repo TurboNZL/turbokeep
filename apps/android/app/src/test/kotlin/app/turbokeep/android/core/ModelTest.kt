@@ -20,6 +20,25 @@ class ModelTest {
         assertNull(readPairCode("KEEP1-not base64"))
     }
 
+    @Test fun aBadCodeSaysWhatIsWrongWithIt() {
+        val code = "KEEP1-" + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("""{"u":"http://10.0.0.2:47901","t":"tk_a"}""".toByteArray())
+        assertNull(codeProblem(code))
+        assertNull(codeProblem("turbokeep://pair?code=$code"))
+        assertEquals("Part of this code is missing. Copy all of it.", codeProblem(code.dropLast(9)))
+        assertEquals("This isn't a TurboKeep code. They start with KEEP1.", codeProblem("https://example.com"))
+    }
+
+    @Test fun aFailureIsSaidInPlainWords() {
+        for (code in listOf(true, false)) for (status in listOf(0, 401, 403, 429, 500, 502)) {
+            val f = failureOf(ApiError(status, "Cloudflare Access: the service token is wrong"), code)
+            for (hard in listOf("token", "server", "cloudflare", "address")) assertFalse("$status: ${f.why}", hard in f.why.lowercase())
+            assertEquals("Cloudflare Access: the service token is wrong", f.detail)
+        }
+        assertEquals(Fix.SCAN, failureOf(ApiError(401, "no"), code = true).fix)
+        assertEquals(Fix.START, failureOf(ApiError(401, "no"), code = false).fix)
+        assertEquals(Fix.AGAIN, failureOf(ApiError(0, "no"), code = true).fix)
+    }
+
     @Test fun aQrCodeHoldsTheSameCode() {
         val code = "KEEP1-" + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("""{"u":"http://10.0.0.2:47901","t":"tk_a"}""".toByteArray())
         assertEquals(Pairing("http://10.0.0.2:47901", "tk_a"), readPairCode("turbokeep://pair?code=$code"))

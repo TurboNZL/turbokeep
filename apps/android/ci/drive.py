@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Uses the app on a running emulator as a person would, and checks on the server that it happened. Needs TK_TOKEN and the server on :47901."""
-import base64, json, os, re, subprocess, sys, time, urllib.request, xml.etree.ElementTree as ET
+import base64, json, os, re, struct, subprocess, sys, time, urllib.request, xml.etree.ElementTree as ET
 
 APP = "turbonzl.turbokeep.android"
 CODE = "app.turbokeep.android"
@@ -154,13 +154,55 @@ adb("shell", "cmd", "uimode", "night", "yes")
 # ---- pairing, by the link a QR code holds ----
 launch(10)
 shot("1-connect")
+check("the first screen has its one button", on_screen("Scan the code"))
+tap("Where do I find it?", exact=True, wait=3)
+shot("1-where")
+back()
+tap("Type the code instead", exact=True, wait=3)
+tap("The code", exact=True)
+type_("hello")
+back()  # the keyboard
+tap("Connect", exact=True, wait=2)
+shot("1-wrong-code")
+check("a wrong code says so", on_screen("This isn't a TurboKeep code. They start with KEEP1."))
+tap("Other ways to connect", exact=True, wait=3)
+shot("1-other")
+check("the address and the password are behind Other ways to connect", on_screen("Username"))
+back()
+tap("Scan the code", exact=True, wait=5)
+if any("While using the app" == n.get("text") for n in nodes()):
+    tap("While using the app", exact=True, wait=5)
+window = adb("shell", "dumpsys", "window").decode(errors="replace")
+shot("1-scan")
+check("the button opens the camera", "CaptureActivity" in re.search(r"mCurrentFocus=.*", window).group(0))
+x, y = struct.unpack(">II", open("shots/1-scan.png", "rb").read()[16:24])
+check("the camera does not turn the phone sideways", y > x)
+back(); time.sleep(2)
+check("leaving the camera leads back", on_screen("Scan the code"))
+dead = "KEEP1-" + base64.urlsafe_b64encode(json.dumps({"u": "http://10.0.2.2:1", "t": "tk_x"}).encode()).decode().rstrip("=")
+start("-a", "android.intent.action.VIEW", "-d", f"'turbokeep://pair?code={dead}'")
+tap("Connect", exact=True, wait=5)
+shot("1-failed")
+check("nothing there: it says so in plain words", on_screen("TurboKeep didn't answer. Is it switched on, and is this phone online?") and on_screen("Try again"))
+tap("Details", exact=True, wait=2)
+shot("1-failed-details")
+back()
+check("Back leads to the start", on_screen("Scan the code"))
 code = api("POST", "/api/pair", {"address": "http://10.0.2.2:47901"})["code"]
 start("-a", "android.intent.action.VIEW", "-d", f"'turbokeep://pair?code={code}'")
 shot("2-pair")
-tap("Connect", exact=True, wait=5)
+tap("Connect", exact=True, wait=1)
+shot("2-in")
 find("Ring the dentist", exact=True)
 time.sleep(4)
 shot("3-home")
+# nobody chose a look: it opened in the one the first screen showed last. From here on it is always the same one
+adb("root"); time.sleep(3); adb("wait-for-device")
+kept = f"/data/data/{APP}/shared_prefs/turbokeep.xml"
+style = re.search(r'<string name="style">(\w+)</string>', adb("shell", "cat", kept).decode())
+check(f"the look it came in with is kept: {style and style.group(1)}", style is not None)
+adb("shell", "am", "force-stop", APP)
+adb("shell", f"sed 's|<string name=\"style\">[a-z]*<|<string name=\"style\">liquid<|' {kept} > /data/local/tmp/k.xml && cat /data/local/tmp/k.xml > {kept}")
 
 # ---- starting cold: how long, and does it ever hang? ----
 times = []

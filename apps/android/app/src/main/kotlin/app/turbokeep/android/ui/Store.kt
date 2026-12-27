@@ -62,7 +62,13 @@ class Store(private val app: Application) : AndroidViewModel(app) {
 
     var connected by mutableStateOf(api != null); private set
     var busy by mutableStateOf(false); private set
-    var connectError by mutableStateOf<String?>(null)
+    /** why connecting did not work, until it is put away */
+    var failure by mutableStateOf<Failure?>(null); private set
+    /** the first screen shows that it worked before the list opens (`enter`) */
+    var joined by mutableStateOf(false); private set
+    /** this phone had a connection and the server ended it */
+    var turnedOut by mutableStateOf(false); private set
+    private var again: () -> Unit = {}
     /** a pairing code that came in as a link, waiting for a yes */
     var pairing by mutableStateOf<Pairing?>(null)
 
@@ -156,25 +162,37 @@ class Store(private val app: Application) : AndroidViewModel(app) {
     }
 
     // ---- connecting ----
-    fun askToPair(code: String) { readPairCode(code)?.let { pairing = it } ?: run { connectError = "That is not a TurboKeep pairing code"; say("That is not a TurboKeep pairing code") } }
-    fun pair(p: Pairing) { pairing = null; connect(Api(p.url, p.token, p.cfId, p.cfSecret)) { it.check() } }
+    fun askToPair(code: String) { readPairCode(code)?.let { pairing = it } ?: run { if (connected) say("That is not a TurboKeep pairing code") else badCode(code) } }
+    /** what the camera read: whoever scans a code in the app itself has already said yes to it */
+    fun scanned(text: String) { readPairCode(text)?.let(::pair) ?: badCode(text) }
+    private fun badCode(text: String) { failure = Failure(codeProblem(text) ?: "This isn't a TurboKeep code.", Fix.SCAN) }
+    fun startAgain() { failure = null }
+    fun tryAgain() { failure = null; again() }
+    fun pair(p: Pairing) { pairing = null; connect(true, { Api(p.url, p.token, p.cfId, p.cfSecret) }) { it.check() } }
     fun signIn(url: String, user: String, password: String, cfId: String, cfSecret: String) {
         val address = url.trim().let { if (it.startsWith("http://") || it.startsWith("https://")) it else "https://$it" }
-        connect(Api(address, "", cfId.trim(), cfSecret.trim())) { it.check(); it.login(user.trim(), password) }
+        connect(false, { Api(address, "", cfId.trim(), cfSecret.trim()) }) { it.check(); it.login(user.trim(), password) }
     }
-    private fun connect(next: Api, check: suspend (Api) -> Unit) {
-        if (busy) return
-        busy = true; connectError = null
+    private fun connect(code: Boolean, make: () -> Api, check: suspend (Api) -> Unit) {
+        if (busy || joined) return
+        busy = true; failure = null; again = { connect(code, make, check) }
+        val next = make()
         viewModelScope.launch {
             try {
                 check(next)
                 val same = next.url == prefs.serverUrl
                 prefs.serverUrl = next.url; prefs.token = next.token; prefs.cfId = next.cfId; prefs.cfSecret = next.cfSecret
                 if (!same) forgetLists()
-                api = next; connected = true
-                say("Connected"); refresh(); TasksWidgetProvider.refreshAll(app)
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { connectError = e.message ?: "Could not connect"; if (connected) say(connectError!!) } finally { busy = false }
+                api = next; again = {}; turnedOut = false
+                if (connected) say("Connected") else joined = true
+                refresh(); TasksWidgetProvider.refreshAll(app)
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { if (connected) say(e.message ?: "Could not connect") else failure = failureOf(e, code) } finally { busy = false }
         }
+    }
+    /** From the first screen to the list, in the look it showed last when nobody has chosen one yet. */
+    fun enter(shown: String) {
+        if (prefs.style.isEmpty()) { chooseStyle(shown); prefs.palette = palette; prefs.follow = follow }
+        connected = true; joined = false
     }
     /** Settings > This app > Test connection */
     fun test(done: (String) -> Unit) {
@@ -183,11 +201,11 @@ class Store(private val app: Application) : AndroidViewModel(app) {
     }
 
     /** the server no longer knows this phone's token: the address and the service token stay, only the sign-in is asked for again */
-    private fun signedOut() { if (!connected) return; prefs.token = ""; api = null; connected = false; open = null; connectError = "This phone was signed out. Pair it again or sign in." }
+    private fun signedOut() { if (!connected) return; prefs.token = ""; api = null; connected = false; open = null; failure = null; turnedOut = true }
     fun signOut() {
         val a = api
         viewModelScope.launch { runCatching { a?.logout() } }
-        prefs.token = ""; api = null; connected = false; open = null; connectError = null; page = Page.HOME
+        prefs.token = ""; api = null; connected = false; open = null; failure = null; turnedOut = false; page = Page.HOME
         forgetLists(); TasksWidgetProvider.refreshAll(app)
     }
     private fun forgetLists() { lists.clear(); loaded.clear(); filters.clear(); tags = emptyList(); archivedTags = emptyList(); emoji.clear(); dir.deleteRecursively(); wholeJob?.cancel(); whole.forget() }
