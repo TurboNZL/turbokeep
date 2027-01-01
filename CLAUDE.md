@@ -34,6 +34,7 @@ This app is pinned to TurboNZL/turboengine (see `.turboengine.json`; `docs/devel
 | Logo | Emblem in its own colour, amber `#ffb020` (engine rule: every app after TurboMusic picks its own; ring stays red). |
 | Logo (superseded 2027-01-01) | The handmade TurboNZ set: `branding/icon.svg` and `icon-mark.svg`, copied by hand into the web and Android files. Do NOT run `scripts/gen-icons.mjs`, it would bring the old emblem back. |
 | Expressive bar on the web | As the native app draws it (the kit's `Dock`): 68px slab, one pill sliding to the open page, taking the slab's corners at either end; the box to type in sits 2px above it. Rules in `layouts.css`. |
+| Native rewrite (started 2027-01-01, the owner's go-ahead) | One Rust core (`native/`, branch `claude/native`), painted by the engine's two painters only: Compose on Android, egui on desktop and in the browser. No web painter. Plan and state: `native/README.md`. Nothing is released from it. |
 
 ## Repo layout
 `apps/server` (API, formats, tests), `apps/web` (client), `docs/guides` (user, bundled into Settings > Guides), `docs/development` (internals), `apps/android`, `scripts` (installer, updater, logo), `.github/workflows`.
