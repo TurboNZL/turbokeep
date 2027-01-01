@@ -1,7 +1,7 @@
 {
   "engine": {
     "repo": "TurboNZL/turboengine",
-    "ref": "9700d39"
+    "ref": "f9deae2"
   },
   "modules": [
     "release-pipeline",
@@ -33,7 +33,11 @@
     "motion/apps/web/src/motion.css",
     "release-pipeline/.github/workflows/*",
     "android-shell/*",
-    "device-pairing/apps/android/*"
+    "device-pairing/apps/android/*",
+    "appearance/apps/web/src/components/Layout.tsx",
+    "appearance/docs/development/APPEARANCE.md",
+    "guides-and-docs/docs/guides/GETTING_STARTED.md",
+    "compose-kit/apps/android/kit/src/main/kotlin/turbonzl/kit/paint/*"
   ],
   "buildWorkflow": "build.yml",
   "syncCheck": "pnpm install --frozen-lockfile --ignore-scripts && pnpm --filter @turbokeep/server exec tsc --noEmit && pnpm --filter @turbokeep/server test && pnpm --filter @turbokeep/web exec tsc --noEmit && pnpm --filter @turbokeep/web test"

@@ -116,7 +116,7 @@ export function Composer({ tag, autoFocus, onAdded, onPopup, onOpen }: { tag?: s
   return (
     // Tab goes from the title straight to the description (the Add button is out of the tab order: Enter adds). Leaving the box adds what was typed,
     // except while a finger or the mouse is still pressing something inside it (Safari does not focus a button that is clicked, so relatedTarget is empty then)
-    <div ref={box} className="card tk-compose space-y-2 p-3 max-md:fixed max-md:inset-x-2 max-md:z-30 max-md:shadow-2xl" style={{ bottom: 'calc(var(--dock-h, 0px) + 0.5rem)' }}
+    <div ref={box} className="card tk-compose space-y-2 p-3 max-md:fixed max-md:inset-x-2 max-md:z-30 max-md:shadow-2xl" style={{ bottom: 'calc(var(--dock-h, 0px) + var(--compose-gap, 0.5rem))' }}
       onPointerDownCapture={() => { pressing.current = true; }} onPointerUpCapture={() => window.setTimeout(() => { pressing.current = false; }, 0)}
       onFocus={() => setInside(true)}
       onBlur={(e) => { if (!box.current?.contains(e.relatedTarget as Node)) { setInside(false); setAsked(false); } if (!box.current?.contains(e.relatedTarget as Node) && !pickingRef.current && !pressing.current) void commit(); }}>

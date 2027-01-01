@@ -32,6 +32,8 @@ This app is pinned to TurboNZL/turboengine (see `.turboengine.json`; `docs/devel
 
 | Pairing | The SERVER makes the `KEEP1-` code (`apps/server/src/pair.ts`): address, a token named "Paired device", and the Cloudflare Access service token saved per account (`users.access_id/secret`, schema v9), tried against the address first. No code is given when Access would refuse it. Why: a browser passes Access with the person's own sign-in and never knew the token, so codes silently lacked it. QR code = `turbokeep://pair?code=…`; the app asks before connecting. |
 | Logo | Emblem in its own colour, amber `#ffb020` (engine rule: every app after TurboMusic picks its own; ring stays red). |
+| Logo (superseded 2027-01-01) | The handmade TurboNZ set: `branding/icon.svg` and `icon-mark.svg`, copied by hand into the web and Android files. Do NOT run `scripts/gen-icons.mjs`, it would bring the old emblem back. |
+| Expressive bar on the web | As the native app draws it (the kit's `Dock`): 68px slab, one pill sliding to the open page, taking the slab's corners at either end; the box to type in sits 2px above it. Rules in `layouts.css`. |
 
 ## Repo layout
 `apps/server` (API, formats, tests), `apps/web` (client), `docs/guides` (user, bundled into Settings > Guides), `docs/development` (internals), `apps/android`, `scripts` (installer, updater, logo), `.github/workflows`.

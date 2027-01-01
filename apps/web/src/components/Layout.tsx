@@ -81,11 +81,12 @@ export function Layout() {
   useLayoutEffect(() => {
     const el = tabRef.current;
     if (!el) return;
-    const set = () => document.documentElement.style.setProperty('--dock-h', getComputedStyle(el).display === 'none' ? '0px' : `${el.offsetHeight}px`);
+    // from its top edge to the bottom of the window: a floating bar stands off that edge, and what stops above it must clear the gap too
+    const set = () => document.documentElement.style.setProperty('--dock-h', getComputedStyle(el).display === 'none' ? '0px' : `${Math.max(0, window.innerHeight - el.getBoundingClientRect().top)}px`);
     set();
     const ro = new ResizeObserver(set); ro.observe(el); window.addEventListener('resize', set);
     return () => { ro.disconnect(); window.removeEventListener('resize', set); };
-  }, [layout, tabRef]);
+  }, [layout, ui, tabRef]);
 
   const adding = useStore((s) => s.adding);
   const add = () => {

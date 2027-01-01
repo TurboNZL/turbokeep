@@ -114,7 +114,10 @@ class DampedDragAnimation(
     fun updateValue(value: Float) {
         val targetValue = value.coerceIn(valueRange)
         animationScope.launch {
-            launch { valueAnimation.animateTo(targetValue, valueAnimationSpec) { updateVelocity() } }
+            launch {
+                valueAnimation.animateTo(targetValue, valueAnimationSpec) { updateVelocity() }
+                stopShaping() // changed here: arrived and at rest, even with the finger still down
+            }
         }
     }
 
@@ -123,13 +126,19 @@ class DampedDragAnimation(
             mutatorMutex.mutate {
                 press()
                 val targetValue = value.coerceIn(valueRange)
-                launch { valueAnimation.animateTo(targetValue, valueAnimationSpec) }
-                if (velocity != 0f) {
-                    launch { velocityAnimation.animateTo(0f, velocityAnimationSpec) }
+                launch {
+                    valueAnimation.animateTo(targetValue, valueAnimationSpec)
+                    stopShaping() // changed here: again on arrival, after anything an interrupted drag still had queued
                 }
+                stopShaping() // changed here: always, not only if the speed reads other than nothing here
                 release()
             }
         }
+    }
+
+    // changed here: a launch of its own, so it takes its turn behind a speed the last frame asked for and is not undone by it
+    private fun stopShaping() {
+        animationScope.launch { velocityAnimation.animateTo(0f, velocityAnimationSpec) }
     }
 
     private fun updateVelocity() {
