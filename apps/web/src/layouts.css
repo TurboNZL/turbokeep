@@ -69,7 +69,7 @@ html[data-ui="expressive"] .bt-tabbar .bt-tab[aria-current="page"] > svg { scale
   /* the box to type in is the upper half of the same shape: 2px apart, tight corners where they meet */
   html[data-ui="expressive"] .tk-compose { --compose-gap: 2px; border-radius: 28px 28px 8px 8px; }
 }
-/* on a wide window nothing sits on the bar, so it is round on all corners */
+/* on a wide window the bar is only as wide as its buttons, and keeps the look's shape: tight corners on top, so its ends stand up, round ones below */
 @media (min-width: 768px) {
-  html[data-ui="expressive"][data-layout="dock"] .bt-tabbar.bt-shell { border-radius: 28px; }
+  html[data-ui="expressive"][data-layout="dock"] .bt-tabbar.bt-shell { align-self: center; width: max-content; max-width: calc(100% - 16px); }
 }
