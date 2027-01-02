@@ -68,3 +68,19 @@ fn a_rows_menu_and_the_sheets_change_the_note() {
     assert_eq!(sent, r#"{"dueDate":"2027-02-01"}"#);
     assert!(c.window().screen.sheet.is_none());
 }
+
+#[test]
+fn a_markdown_note_is_read_until_pressed_and_its_boxes_tick() {
+    let mut c = signed_in();
+    press(&mut c, "open", json!("a"), Value::Null);
+    press(&mut c, "kind", Value::Null, json!("markdown"));
+    press(&mut c, "type_text", Value::Null, json!("- [ ] milk"));
+    let body = |c: &Core| c.window().screen.sections.into_iter().find(|s| s.name == "Text").unwrap().parts.remove(0);
+    assert!(matches!(body(&c), Part::Field { .. }));
+    press(&mut c, "read", Value::Null, Value::Null);
+    let Part::Markdown { blocks, .. } = body(&c) else { panic!("not the written page") };
+    let Block::Item { act: Some(a), ticked, .. } = &blocks[0] else { panic!("no box") };
+    assert_eq!(*ticked, Some(false));
+    press(&mut c, "tick", a.of.clone(), Value::Null);
+    assert_eq!(c.open.as_ref().unwrap().note.as_ref().unwrap().text, "- [x] milk");
+}

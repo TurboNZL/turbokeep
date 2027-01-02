@@ -122,3 +122,13 @@ fn small_rules() {
     assert_eq!(title_overflow(&long, "t", "date"), Some(("date".into(), format!("{long}\n\nt"))));
     assert_eq!(Note { text: "\n first \nsecond".into(), ..note("a") }.name(), "first ");
 }
+
+#[test]
+fn a_checklist_line_is_ticked_where_it_stands() {
+    let text = "Shop\n- [ ] milk\n  - [x] eggs\n- [link](https://a.b)";
+    let items: Vec<_> = markdown(text).into_iter().filter_map(|b| match b { Block::Item { ticked, line, .. } => Some((ticked, line)), _ => None }).collect();
+    assert_eq!(items, [(Some(false), 1), (Some(true), 2), (None, 3)]);
+    assert_eq!(tick(text, 1).unwrap(), "Shop\n- [x] milk\n  - [x] eggs\n- [link](https://a.b)");
+    assert_eq!(tick(text, 2).unwrap(), "Shop\n- [ ] milk\n  - [ ] eggs\n- [link](https://a.b)");
+    assert!(tick(text, 0).is_none() && tick(text, 3).is_none());
+}

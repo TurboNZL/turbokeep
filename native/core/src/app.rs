@@ -69,6 +69,8 @@ pub enum Deed {
     Copy(String),
     /// Read a square code with the camera and give its text to `scanned`.
     Scan,
+    /// Show a web or mail address in whatever opens those.
+    Open(String),
     /// The lists changed: widgets and anything like them are out of date.
     Widgets,
 }
@@ -81,7 +83,7 @@ pub struct Notice { pub text: String, pub undo: Option<Undo>, until: u64 }
 
 /// The open note. `note` follows what is typed; it is missing until there is something to show.
 #[derive(Clone, Debug)]
-pub struct Open { pub id: String, pub pick_tags: bool, pub focus: bool, pub note: Option<Note> }
+pub struct Open { pub id: String, pub pick_tags: bool, pub focus: bool, pub note: Option<Note>, /** a Markdown note is read until somebody presses it */ pub writing: bool }
 
 enum Job {
     List { filter: Filter, key: String },
@@ -586,7 +588,8 @@ impl Core {
             self.savers.insert(id.into(), Saver::new(&h.updated_at));
             from = Some(h.updated_at.clone());
         }
-        self.open = Some(Open { id: id.into(), pick_tags, focus: false, note });
+        let writing = note.as_ref().is_none_or(|n| n.text.trim().is_empty());
+        self.open = Some(Open { id: id.into(), pick_tags, focus: false, note, writing });
         self.send(Job::Opened { id: id.into(), from }, "GET", &format!("/api/notes/{id}"), None);
     }
 
@@ -754,7 +757,7 @@ impl Core {
                         self.place(&made); self.changed();
                         self.close();
                         self.savers.insert(made.id.clone(), Saver::new(&made.updated_at));
-                        self.open = Some(Open { id: made.id.clone(), pick_tags: false, focus: true, note: Some(made.clone()) });
+                        self.open = Some(Open { id: made.id.clone(), pick_tags: false, focus: true, note: Some(made.clone()), writing: true });
                         let all = std::mem::take(&mut self.draft);
                         if all != typed { self.typed(if made.auto_title { "text" } else { "title" }, &all); }
                     }

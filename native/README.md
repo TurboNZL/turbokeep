@@ -9,7 +9,6 @@ The rewrite onto one Rust core and the engine's two painters (Compose on Android
 
 ## Not in the shared parts yet
 The released app has these and `screens` has no way to say them; they are asked of the session that owns the kit, never added here:
-- a Markdown note editor (the open note is a plain text field for now);
 - swiping a row to archive or bin it;
 - dragging rows into your own order (the core does it, `shift` and `drop_note`; nothing can call them);
 - a date picker (a due date is typed, or one of three);

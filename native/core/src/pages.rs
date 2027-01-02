@@ -4,7 +4,7 @@ use turbo_screens::{pages, Area, Layout, PageName, Screen};
 pages! {
     Home { Add, Notes, Nothing, Elsewhere, Trouble, Busy, Sort, Tags, Due, Search }
     Bin { Notes, Nothing, Trouble, Busy, Empty }
-    Editor { Conflict, Title, Text, Kind, State, Pin, Done, More, Busy }
+    Editor { Conflict, Title, Text, Kind, State, Read, Pin, Done, More, Busy }
     Preferences { Look, Items, Connection, ThisApp }
 }
 
@@ -12,7 +12,7 @@ pages! {
 pub const LAYOUTS: &[Layout] = &[
     Layout { page: Home::PAGE, put: &[(Area::Main, &["Trouble", "Add", "Busy", "Notes", "Nothing", "Elsewhere"]), (Area::Bar, &["Search", "Tags", "Due", "Sort"])], not: &[] },
     Layout { page: Bin::PAGE, put: &[(Area::Main, &["Trouble", "Busy", "Notes", "Nothing"]), (Area::Bar, &["Empty"])], not: &[] },
-    Layout { page: Editor::PAGE, put: &[(Area::Main, &["Conflict", "Busy", "Title", "Text", "Kind", "State"]), (Area::Bar, &["Pin", "Done", "More"])], not: &[] },
+    Layout { page: Editor::PAGE, put: &[(Area::Main, &["Conflict", "Busy", "Title", "Text", "Kind", "State"]), (Area::Bar, &["Read", "Pin", "Done", "More"])], not: &[] },
     Layout { page: Preferences::PAGE, put: &[(Area::Main, &["Look", "Items", "Connection", "ThisApp"])], not: &[] },
 ];
 

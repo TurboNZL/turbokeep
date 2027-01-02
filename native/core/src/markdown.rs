@@ -10,7 +10,8 @@ pub struct Span { pub text: String, pub bold: bool, pub italic: bool, pub code: 
 pub enum Block {
     Heading { level: usize, spans: Vec<Span> },
     Paragraph(Vec<Span>),
-    Item { depth: usize, mark: String, spans: Vec<Span> },
+    /// `ticked`: it is a line of a checklist. `line`: where it stands in the text, for `tick`.
+    Item { depth: usize, mark: String, spans: Vec<Span>, ticked: Option<bool>, line: usize },
     Quote(Vec<Span>),
     /// Code, and tables, which a phone shows best as they were typed.
     Code(String),
@@ -84,7 +85,8 @@ pub fn markdown(src: &str) -> Vec<Block> {
             let g = |n: usize| m.get(n).map_or("", |x| x.as_str());
             let depth = (g(1).replace('\t', "  ").chars().count() / 2).min(4);
             let mark = if g(2).starts_with(|c: char| c.is_ascii_digit()) { g(2).to_string() } else { "•".into() };
-            out.push(Block::Item { depth, mark, spans: spans(g(3)) });
+            let (ticked, rest) = boxed(g(3));
+            out.push(Block::Item { depth, mark, spans: spans(rest), ticked, line: i });
             i += 1;
         } else {
             let more = lines[i + 1..].iter().take_while(|l| !l.trim().is_empty() && !is(&ITEM, l) && !is(&SPECIAL, l)).count();
@@ -93,6 +95,24 @@ pub fn markdown(src: &str) -> Vec<Block> {
         }
     }
     out
+}
+
+/// "[ ] milk" is a box not yet ticked.
+fn boxed(s: &str) -> (Option<bool>, &str) {
+    for (mark, on) in [("[ ]", false), ("[x]", true), ("[X]", true)] {
+        if let Some(rest) = s.strip_prefix(mark) { if rest.is_empty() || rest.starts_with(' ') { return (Some(on), rest.trim_start()); } }
+    }
+    (None, s)
+}
+
+/// The text with the box on that line ticked or unticked; `None` when there is none there.
+pub fn tick(text: &str, line: usize) -> Option<String> {
+    let mut lines: Vec<String> = text.split('\n').map(String::from).collect();
+    let l = lines.get_mut(line)?;
+    let body = ITEM.captures(l).ok().flatten()?.get(3)?.start();
+    let now = boxed(&l[body..]).0?;
+    l.replace_range(body..body + 3, if now { "[ ]" } else { "[x]" });
+    Some(lines.join("\n"))
 }
 
 /// The first line of a note without its marks, for a preview.

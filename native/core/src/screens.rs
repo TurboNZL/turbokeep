@@ -1,6 +1,7 @@
 //! What is on each screen, in which order and in which words (`window`), and what pressing it does (`act`). The words are here and nowhere else.
 use crate::app::{Core, Deed, Sheet, Swipe, TasksInTags};
 use crate::filter::{Filter, Page, Scope, Sort, SORT_BY};
+use crate::markdown::{self, linked_notes, markdown};
 use crate::note::Note;
 use crate::pages::{self, Bin, Editor, Home, Preferences};
 use crate::save::State;
@@ -18,6 +19,24 @@ const IN_TAGS: [TasksInTags; 4] = [TasksInTags::Never, TasksInTags::Home, TasksI
 pub fn words() -> Words { Words { line: "Open TurboKeep on your computer: Settings, This app, Pair a phone.".into(), how: ["Open TurboKeep on your computer.", "Go to Settings, then This app, and choose Pair a phone.", "Point this phone at the code it shows."].map(Into::into).into(), ..Words::of(APP) } }
 
 fn heard<T: serde::de::DeserializeOwned>(v: &Value) -> Option<T> { serde_json::from_value(v.clone()).ok() }
+/// A link to a note opens it here; any other address is the platform's.
+fn pieces(spans: Vec<markdown::Span>) -> Vec<Span> {
+    spans.into_iter().map(|s| {
+        let to = s.link.as_deref().map(|l| match linked_notes(l).first() { Some(id) => act("open").of(id.as_str()), None => act("go").of(l) });
+        Span { text: s.text, bold: s.bold, italic: s.italic, code: s.code, act: to }
+    }).collect()
+}
+fn written(text: &str) -> Vec<Block> {
+    use markdown::Block as B;
+    markdown(text).into_iter().map(|b| match b {
+        B::Heading { level, spans } => Block::Heading { level: level as u8, spans: pieces(spans) },
+        B::Paragraph(s) => Block::Paragraph { spans: pieces(s) },
+        B::Item { depth, mark, spans, ticked, line } => Block::Item { depth: depth as u8, mark, spans: pieces(spans), ticked, act: ticked.map(|_| act("tick").of(line)) },
+        B::Quote(s) => Block::Quote { spans: pieces(s) },
+        B::Code(text) => Block::Code { text },
+        B::Rule => Block::Rule,
+    }).collect()
+}
 /// "tag.sub" is shown by its last part.
 fn leaf(tag: &str) -> &str { tag.rsplit('.').next().unwrap_or(tag) }
 
@@ -192,10 +211,15 @@ impl Core {
         }
         let typed = |id: &str, label: &str, now: &str, kind: Typing, lines: u32, on: &str| Part::Field { field: Input { lines, ..input(id, label, now, kind) }, save: None, live: Some(act(on)), left: None };
         s.sections.push(named(Editor::Title, "", Set::Bare, vec![typed("title", "Title", n.written_title(), Typing::Title, 1, "type_title")]));
-        s.sections.push(named(Editor::Text, "", Set::Bare, vec![typed("text", "Note", &n.text, Typing::Words, 12, "type_text")]));
+        let marked = n.note_type == "markdown";
+        let reading = marked && self.open.as_ref().is_some_and(|o| !o.writing);
+        let body = if reading { Part::Markdown { blocks: written(&n.text), act: Some(act("write")) } } else { typed("text", "Note", &n.text, Typing::Words, 12, "type_text") };
+        s.sections.push(named(Editor::Text, "", Set::Bare, vec![body]));
         s.sections.push(named(Editor::Kind, "", Set::Bare, vec![pick("Kind", options([("plain-text", "Plain text"), ("markdown", "Markdown")]), n.note_type.clone(), act("kind"))]));
         s.sections.push(named(Editor::State, "", Set::Bare, vec![text(Tone::Quiet, state.label())]));
-        s.tools = vec![key(Icon::Pin, if n.pinned { "Unpin" } else { "Pin" }, act("pin").of(of)).lit(n.pinned).named(Editor::Pin)];
+        s.tools = Vec::new();
+        if marked && !reading { s.tools.push(key(Icon::FileText, "Read", act("read")).named(Editor::Read)); }
+        s.tools.extend([key(Icon::Pin, if n.pinned { "Unpin" } else { "Pin" }, act("pin").of(of)).lit(n.pinned).named(Editor::Pin)]);
         if n.on_list { s.tools.push(key(Icon::Check, if n.archived { "Bring back" } else { "Done" }, act("done").of(of)).named(Editor::Done)); }
         s.tools.push(menu_key(Icon::Ellipsis, "More", vec![
             item("Tags", act("tags").of(of)).icon(Icon::Tag),
@@ -270,6 +294,13 @@ impl Core {
         let note = self.find(&target).or_else(|| self.open.as_ref().and_then(|o| o.note.clone()).filter(|n| n.id == target));
         match (name, note) {
             ("open", _) => self.open_note(&target, false),
+            ("go", _) => self.push(Deed::Open(target)),
+            ("write", _) => if let Some(o) = &mut self.open { o.writing = true; },
+            ("read", _) => if let Some(o) = &mut self.open { o.writing = false; },
+            ("tick", _) => {
+                let text = self.open.as_ref().and_then(|o| o.note.as_ref()).zip(of.as_u64()).and_then(|(n, l)| markdown::tick(&n.text, l as usize));
+                if let Some(t) = text { self.typed("text", &t); }
+            }
             ("pin", Some(n)) => self.pin(&n),
             ("done", Some(n)) => self.toggle_done(&n),
             ("bin", Some(n)) => self.bin(&n),
@@ -316,7 +347,8 @@ impl Core {
             ("add", _) => { let typed = text("add"); if !typed.is_empty() { self.draft = typed; } self.add(id, vec![]); }
             ("type_title", _) => self.typed("title", &said_value),
             ("type_text", _) => self.typed("text", &said_value),
-            ("kind", _) => self.typed("noteType", &said_value),
+            // changing what it is does not take the keyboard away
+            ("kind", _) => { if let Some(o) = &mut self.open { o.writing = true; } self.typed("noteType", &said_value); }
             ("keep_mine", _) => self.keep_mine(),
             ("use_theirs", _) => self.use_theirs(),
             ("scan", _) => self.push(Deed::Scan),
