@@ -446,7 +446,8 @@ impl Core {
         if n.archived { return self.change(n, json!({ "archived": false })); }
         if !self.finishing(&n.id) { self.finishing.push((n.id.clone(), self.now + TICKING)); }
     }
-    fn finish(&mut self, id: &str) {
+    /// Archived at once, with the way back: after the tick has played, or when it was swiped away.
+    pub(crate) fn finish(&mut self, id: &str) {
         let Some(n) = self.find(id) else { return };
         if self.open.as_ref().is_some_and(|o| o.id == id) { self.close(); }
         self.change(&n, json!({ "archived": true }));

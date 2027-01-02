@@ -9,6 +9,8 @@ use crate::tags::tag_tree;
 use chrono::NaiveDate;
 use serde_json::{json, Value};
 use turbo_screens::*;
+// the screens' `Swipe` is what a pulled row does; ours is what somebody chose
+use turbo_screens::Swipe as Pull;
 
 const APP: &str = "TurboKeep";
 const PLACES: &[(&str, &str, Icon, Page)] = &[("home", "Home", Icon::House, Page::Home), ("archive", "Archive", Icon::Archive, Page::Archive), ("bin", "Bin", Icon::Trash2, Page::Bin), ("settings", "Settings", Icon::Settings, Page::Settings)];
@@ -104,6 +106,23 @@ impl Core {
         (words, if away < 0 { Mark::Bad } else if away <= 1 { Mark::Warn } else { Mark::None })
     }
 
+    /// What pulling a row does, as chosen in Settings.
+    fn pull(&self, n: &Note, chosen: Swipe) -> Option<Pull> {
+        let of = n.id.as_str();
+        let (icon, word, name, bad, leaves) = match chosen {
+            Swipe::Nothing => return None,
+            Swipe::Archive if n.archived => (Icon::ArchiveRestore, "Bring back", "swipe_archive", false, true),
+            Swipe::Archive => (Icon::Archive, "Archive", "swipe_archive", false, true),
+            Swipe::Bin => (Icon::Trash2, "Bin", "bin", true, true),
+            Swipe::Pin if n.pinned => (Icon::PinOff, "Unpin", "pin", false, false),
+            Swipe::Pin => (Icon::Pin, "Pin", "pin", false, false),
+            Swipe::Edit => (Icon::FileText, "Edit", "open", false, false),
+            Swipe::Tags => (Icon::Tag, "Tags", "tags", false, false),
+            Swipe::Due => (Icon::Calendar, "Due date", "due", false, false),
+        };
+        Some(Pull { icon, word: word.into(), act: act(name).of(of), bad, leaves })
+    }
+
     fn row(&self, n: &Note) -> Line {
         let of = n.id.as_str();
         let written = n.written_title();
@@ -133,6 +152,8 @@ impl Core {
             ticked: (!bin && n.on_list).then(|| n.archived || self.finishing(of)),
             // a tick box is pressed for "done"; the row itself opens
             buttons: vec![], keys: if !bin && n.on_list { vec![key(Icon::Check, if n.archived { "Bring back" } else { "Done" }, act("done").of(of))] } else { vec![] },
+            swipe_right: (!bin).then(|| self.pull(n, self.settings.swipe_right)).flatten(),
+            swipe_left: (!bin).then(|| self.pull(n, self.settings.swipe_left)).flatten(),
             act: Some(act(if bin { "restore_ask" } else { "open" }).of(of)), menu, ..Line::default()
         }
     }
@@ -304,6 +325,7 @@ impl Core {
             ("pin", Some(n)) => self.pin(&n),
             ("done", Some(n)) => self.toggle_done(&n),
             ("bin", Some(n)) => self.bin(&n),
+            ("swipe_archive", Some(n)) => if n.archived { self.toggle_done(&n) } else { self.finish(&n.id) },
             ("restore", Some(n)) => self.restore(&n),
             ("restore_ask", Some(n)) => self.say(format!("“{}” is in the bin. Restore it from its menu.", n.name())),
             ("to_tasks", Some(n)) => self.to_tasks(&n),

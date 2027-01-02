@@ -84,3 +84,18 @@ fn a_markdown_note_is_read_until_pressed_and_its_boxes_tick() {
     press(&mut c, "tick", a.of.clone(), Value::Null);
     assert_eq!(c.open.as_ref().unwrap().note.as_ref().unwrap().text, "- [x] milk");
 }
+
+#[test]
+fn pulling_a_row_does_what_was_chosen() {
+    let mut c = signed_in();
+    let row = |c: &Core| c.window().screen.sections.into_iter().find(|s| s.name == "Notes").map(|mut s| s.parts.remove(0));
+    let Some(Part::Line(l)) = row(&c) else { panic!("no row") };
+    let (right, left) = (l.swipe_right.unwrap(), l.swipe_left.unwrap());
+    assert_eq!((right.word.as_str(), right.leaves, left.word.as_str(), left.bad), ("Archive", true, "Bin", true));
+    press(&mut c, &right.act.act, right.act.of.clone(), Value::Null);
+    assert!(row(&c).is_none());
+    press(&mut c, "swipe_right", Value::Null, json!("nothing"));
+    c.undo();
+    let Some(Part::Line(l)) = row(&c) else { panic!("not back") };
+    assert!(l.swipe_right.is_none());
+}

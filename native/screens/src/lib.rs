@@ -117,8 +117,10 @@ pub struct Places { pub all: Vec<Choice>, pub at: String, pub go: Act }
 pub struct Find { pub hint: String, pub clear: String, pub text: String, pub turn: u32, pub live: Act, pub enter: Act }
 /// `id`: the same section keeps it, so that a painter changes what it has drawn instead of drawing it anew. `wide`: over the whole width where cards stand side by side.
 /// `area`: where this platform's layout has put it. `name`: the steady name a layout knows it by (`named`).
+/// `shift`: its rows are in the person's own order (`Set::Lines`, every row with an `id`): each has a grip to drag it by. Sent with `{ "id", "passed" }`: the row
+/// that was moved, and the farthest row it went past, on the far side of which it now stands.
 #[derive(Clone, Debug, Default, Serialize)]
-pub struct Section { pub id: String, pub title: String, pub set: Set, pub parts: Vec<Part>, #[serde(skip_serializing_if = "is_false")] pub wide: bool, #[serde(skip_serializing_if = "Area::is_main")] pub area: Area, #[serde(skip)] pub name: &'static str }
+pub struct Section { pub id: String, pub title: String, pub set: Set, pub parts: Vec<Part>, #[serde(skip_serializing_if = "is_false")] pub wide: bool, #[serde(skip_serializing_if = "Area::is_main")] pub area: Area, #[serde(skip_serializing_if = "Option::is_none")] pub shift: Option<Act>, #[serde(skip)] pub name: &'static str }
 /// Slides up over the screen; `close` is sent when the person puts it away. A new `key` is a new sheet, with empty fields. `button`: beside the title.
 #[derive(Clone, Debug, Serialize)]
 pub struct Sheet { pub key: String, pub title: String, #[serde(skip_serializing_if = "Option::is_none")] pub button: Option<Button>, pub parts: Vec<Part>, #[serde(skip_serializing_if = "Vec::is_empty")] pub foot: Vec<Part>, pub close: Act }
@@ -170,6 +172,11 @@ pub struct MenuItem { pub label: String, pub act: Act, #[serde(skip_serializing_
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Amount { pub text: String, #[serde(skip_serializing_if = "String::is_empty")] pub unit: String, pub of: String, #[serde(skip_serializing_if = "Option::is_none")] pub less: Option<Act>, #[serde(skip_serializing_if = "Option::is_none")] pub more: Option<Act>, #[serde(skip_serializing_if = "Option::is_none")] pub set: Option<Act> }
 
+/// What swiping a `Line` to one side does: the icon and the word lie under it and light up once it is pulled far enough. `bad`: in the colour of harm. `leaves`: the
+/// act takes the row away, so it slides off. A swipe is a shortcut: what it does is also reachable without one, by the row's menu or elsewhere.
+#[derive(Clone, Debug, Serialize)]
+pub struct Swipe { pub icon: Icon, pub word: String, pub act: Act, #[serde(skip_serializing_if = "is_false")] pub bad: bool, #[serde(skip_serializing_if = "is_false")] pub leaves: bool }
+
 /// The one row of every list.
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Line {
@@ -208,6 +215,9 @@ pub struct Line {
     #[serde(skip_serializing_if = "Vec::is_empty")] pub menu: Vec<MenuItem>,
     /// Where a menu would be too much to say for every row: what asks for it. The core then puts `menu` on this one, and the painter opens it where it was asked for.
     #[serde(skip_serializing_if = "Option::is_none")] pub menu_act: Option<Act>,
+    /// Pulled to the right, and to the left.
+    #[serde(skip_serializing_if = "Option::is_none")] pub swipe_right: Option<Swipe>,
+    #[serde(skip_serializing_if = "Option::is_none")] pub swipe_left: Option<Swipe>,
 }
 /// A score at the end of a row: a star in the colour of its band, the number, how many gave it, a word ("AVG"). `label`: the whole of it for a screen reader.
 #[derive(Clone, Debug, Default, Serialize)]
