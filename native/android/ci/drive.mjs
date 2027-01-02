@@ -16,7 +16,7 @@ async function tap(l, { wait = 1300, tries = 6 } = {}) { for (let i = 0; i < tri
 const type = async (t) => { for (let i = 0; i < t.length; i += 12) sh(`input text '${t.slice(i, i + 12).replaceAll(' ', '%s')}'`); await sleep(900); };
 const back = async () => { sh('input keyevent 4'); await sleep(1300); };
 const says = (l) => !!find(l); const soon = async (...all) => { for (let i = 0; i < 8; i++) { const n = nodes(); if (all.every((l) => find(l, n))) return true; await sleep(1200); } return false; };
-const swipe = async (l, left) => { const n = find(l); if (!n?.b) return check(`"${l}" to swipe`, false); const y = (n.b[1] + n.b[3]) >> 1; sh(left ? `input swipe 850 ${y} 120 ${y} 250` : `input swipe 200 ${y} 950 ${y} 250`); await sleep(1800); };
+const swipe = async (l, left) => { const n = find(l); if (!n?.b) return check(`"${l}" to swipe`, false); const y = (n.b[1] + n.b[3]) >> 1; sh(left ? `input swipe 850 ${y} 120 ${y} 500` : `input swipe 200 ${y} 950 ${y} 500`); await sleep(1800); };
 
 const restart = async () => { sh(`am force-stop ${APP}`); sh(`am start -n ${APP}/app.turbokeep.MainActivity`); await sleep(5000); };
 // a slow pull, photographed half way: what a swipe shows under the row
