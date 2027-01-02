@@ -134,3 +134,14 @@ fn a_due_date_is_picked_from_a_month_as_noon_where_one_is() {
     assert_eq!(sent, r#"{"dueDate":"2027-02-13T23:00:00.000Z"}"#);
     assert!(c.window().screen.sheet.is_none());
 }
+
+#[test]
+fn the_tags_stand_in_a_column_of_their_own() {
+    let mut c = signed_in();
+    answer(&mut c, "/api/tags", json!([{ "title": "home", "count": 2 }]));
+    let w = c.window();
+    let rail = w.screen.sections.iter().find(|s| s.name == "TagRail").unwrap();
+    assert_eq!(rail.area, Area::Rail);
+    let Part::Line(l) = &rail.parts[0] else { panic!("no tag") };
+    assert_eq!((l.title.as_str(), l.value.as_str()), ("home", "2"));
+}

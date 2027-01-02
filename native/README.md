@@ -7,9 +7,8 @@ The rewrite onto one Rust core and the engine's two painters (Compose on Android
 3. **Pages** (`core/src/screens.rs`, names and layouts in `pages.rs`): connect, Home, Archive, Bin, the open note, Settings, and the sheets for tags and due dates, described with the engine's `screens` module (`screens/`, a copy; `scripts/screens-gate.mjs` checks it). The painters come next: `jni` and a Compose app with `turbonzl.kit.paint`.
 4. Desktop and browser with `egui-paint`.
 
-## Not in the shared parts yet
-The released app has these and `screens` has no way to say them; they are asked of the session that owns the kit, never added here:
-- a tag column beside the list on wide windows.
+## Shared parts this needed
+The Markdown page, swiping a row, dragging rows, a month to pick a date in and the tag column on wide windows were added to the engine's `screens` for this (2027-01-02). None has been tried on a phone.
 
 ## Not described yet
 Editing tags, account and device settings, server update, import and export, emoji pictures, and undo on the message line (the core has it, the screen does not say it yet).

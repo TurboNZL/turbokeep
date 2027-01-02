@@ -157,6 +157,15 @@ impl Core {
         }
     }
 
+    /// The tags to show one of, in the sheet and in the column of a wide window.
+    fn tag_lines(&self) -> Vec<Part> {
+        let at = self.filter().tag;
+        let mut parts: Vec<Part> = tag_tree(&self.tags, &self.tags, false).iter().map(|t| Line { id: t.tag.title.clone(), title: t.name().into(), note: if t.depth() > 0 { t.tag.title.clone() } else { String::new() }, value: t.total.to_string(), dim: t.tag.retired, mark: if t.tag.title == at { Mark::Accent } else { Mark::None }, act: Some(act("show_tag").of(t.tag.title.as_str())), ..Line::default() }.into()).collect();
+        if !at.is_empty() { parts.insert(0, button("Everything", act("show_tag").of("")).part()); }
+        if parts.is_empty() { parts.push(Part::Blank { icon: Icon::Tag, text: "No tags yet".into() }); }
+        parts
+    }
+
     fn sort_menu(&self, f: &Filter) -> Vec<MenuItem> {
         let now = self.sort(f);
         SORT_BY.iter().map(|by| {
@@ -195,6 +204,8 @@ impl Core {
             let links = self.elsewhere.iter().map(|(p, n)| { let place = PLACES.iter().find(|x| x.3 == *p).map_or(("home", "Home", Icon::House), |x| (x.0, x.1, x.2)); Link { title: place.1.into(), note: format!("{n} found"), icon: place.2, act: act("elsewhere").of(place.0) } }).collect();
             s.sections.push(named(Home::Elsewhere, "Also found in", Set::Bare, vec![Part::Links { links }]));
         }
+        // only wide windows show it; the key and its sheet are there for the others
+        s.sections.push(named(Home::TagRail, "Tags", Set::Lines, self.tag_lines()));
         s.tools = vec![
             key(Icon::Search, "Search", act("find")).named(Home::Search),
             key(Icon::Tag, "Tags", act("browse")).lit(!f.tag.is_empty()).named(Home::Tags),
@@ -303,10 +314,7 @@ impl Core {
                 (format!("due {id}"), "Due date", parts)
             }
             Sheet::Browse => {
-                let at = self.filter().tag;
-                let mut parts: Vec<Part> = tag_tree(&self.tags, &self.tags, false).iter().map(|t| Line { id: t.tag.title.clone(), title: t.name().into(), note: if t.depth() > 0 { t.tag.title.clone() } else { String::new() }, value: t.total.to_string(), ticked: None, dim: t.tag.retired, act: Some(act("show_tag").of(t.tag.title.as_str())), ..Line::default() }.into()).collect();
-                if !at.is_empty() { parts.insert(0, button("Everything", act("show_tag").of("")).part()); }
-                if parts.is_empty() { parts.push(Part::Blank { icon: Icon::Tag, text: "No tags yet".into() }); }
+                let parts = self.tag_lines();
                 ("browse".into(), "Tags", parts)
             }
         };
