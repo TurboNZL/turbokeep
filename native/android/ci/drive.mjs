@@ -41,8 +41,10 @@ try {
   sh(`am start -a android.intent.action.VIEW -d 'turbokeep://pair?code=${code}' ${APP}`); await sleep(2500); shot('02-asks'); await tap('Connect', { wait: 2500 });
   const paired = await soon('Home', 'Book the ferry'); check('paired, and the list is there', paired); await sleep(1500); shot('03-home'); if (!paired) throw new Error('not paired: nothing after this can work');
 
-  await tap('Add a task'); await type('Buy stamps'); shot('04-typing'); await tap('Add', { wait: 2000 }); check('a task is added', !!(await titled('Buy stamps', 'list=1'))); shot('04-added'); await restart();
-  await pulling('Call the plumber', '05-pulling'); console.log('after a slow pull:', JSON.stringify((await notes('view=archived')).map((n) => n.title))); await restart(); await swipe('Water the plants', false); shot('05-after'); check('a swipe to the right archives', !!(await titled('Water the plants', 'view=archived'))); shot('05-swiped'); await tap('Undo', { wait: 2000 }); check('and undo brings it back', !!(await titled('Water the plants', 'list=1')));
+  await tap('Add a task'); await type('Buy stamps'); shot('04-typing'); await tap('Add', { wait: 2000 }); check('a task is added', !!(await titled('Buy stamps', 'list=1'))); shot('04-added');
+  // straight after typing, without starting over
+  await pulling('Buy stamps', '05-pulling'); check('a pull works right after adding', !!(await titled('Buy stamps', 'view=archived')));
+  await swipe('Water the plants', false); shot('05-after'); check('a swipe to the right archives', !!(await titled('Water the plants', 'view=archived'))); shot('05-swiped'); await tap('Undo', { wait: 2000 }); check('and undo brings it back', !!(await titled('Water the plants', 'list=1')));
   await swipe('Old receipt', true); check('a swipe to the left bins it', !!(await titled('Old receipt', 'view=trashed')));
 
   await tap('Packing', { wait: 2000 }); shot('06-written'); check('a Markdown note is read', says('Bags') && says('torch')); await back();
