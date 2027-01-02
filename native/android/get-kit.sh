@@ -8,5 +8,5 @@ ref=$(cat KIT_REF); from=${1:-https://github.com/TurboNZL/turboengine}
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 git clone --quiet --no-checkout "$from" "$tmp/engine"
 rm -rf kit && mkdir kit
-git -C "$tmp/engine" archive "$ref:modules/compose-kit/files/apps/android/kit" | tar -x -C kit
+git -C "$tmp/engine" archive "$ref:core/compose-kit/files/apps/android/kit" | tar -x -C kit
 echo "the kit of turboengine $ref"
