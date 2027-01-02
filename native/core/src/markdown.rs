@@ -115,6 +115,17 @@ pub fn tick(text: &str, line: usize) -> Option<String> {
     Some(lines.join("\n"))
 }
 
+/// The words of a Markdown text without its marks, a line for each block: for the preview in a list.
+pub fn plain_text(text: &str) -> String {
+    let words = |s: Vec<Span>| s.into_iter().map(|s| s.text).collect::<String>();
+    markdown(text).into_iter().filter_map(|b| match b {
+        Block::Heading { spans, .. } | Block::Item { spans, .. } => Some(words(spans)),
+        Block::Paragraph(s) | Block::Quote(s) => Some(words(s)),
+        Block::Code(c) => Some(c),
+        Block::Rule => None,
+    }).collect::<Vec<_>>().join("\n")
+}
+
 /// The first line of a note without its marks, for a preview.
 pub fn first_line(text: &str, is_markdown: bool) -> String {
     let Some(l) = text.lines().map(str::trim).find(|l| !l.is_empty()) else { return String::new() };

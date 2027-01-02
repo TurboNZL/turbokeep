@@ -174,3 +174,15 @@ fn the_add_box_keeps_its_button_while_typing_and_gets_the_words_back() {
     c.answer(sent, 0, "");
     assert_eq!((field(&c).1, field(&c).3), ("Eggs".into(), 2));
 }
+
+#[test]
+fn a_tasks_box_ticks_it_and_a_markdown_preview_has_no_marks() {
+    let mut c = signed_in();
+    let row = |c: &Core| { let s = c.window().screen.sections.into_iter().find(|s| s.name == "Notes").unwrap(); let Part::Line(l) = s.parts.into_iter().next().unwrap() else { panic!() }; l };
+    let l = row(&c);
+    assert_eq!((l.ticked, l.tick.as_ref().unwrap().act.as_str(), l.act.unwrap().act.as_str()), (Some(false), "done", "open"));
+    assert!(l.keys.is_empty());
+    assert_eq!(keep_core::markdown::plain_text("## Bags\n\n- [ ] torch\nSee **the shed**."), "Bags\ntorch\nSee the shed.");
+    press(&mut c, "done", json!("a"), Value::Null);
+    assert_eq!(row(&c).ticked, Some(true));
+}

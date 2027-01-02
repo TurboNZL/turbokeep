@@ -204,6 +204,8 @@ pub struct Line {
     #[serde(skip_serializing_if = "is_false")] pub dim: bool,
     /// Can be ticked, and whether it is.
     #[serde(skip_serializing_if = "Option::is_none")] pub ticked: Option<bool>,
+    /// Sent by the tick box alone, where pressing the row does something else (`act`: open it). Without it the box is part of the row. Only with `ticked`.
+    #[serde(skip_serializing_if = "Option::is_none")] pub tick: Option<Act>,
     /// This is the one that is playing (or, `false`, paused): its title in the accent, and a sign where its number stood.
     #[serde(skip_serializing_if = "Option::is_none")] pub playing: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")] pub rating: Option<Rating>,

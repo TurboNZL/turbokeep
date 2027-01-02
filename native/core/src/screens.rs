@@ -125,7 +125,8 @@ impl Core {
     fn row(&self, n: &Note) -> Line {
         let of = n.id.as_str();
         let written = n.written_title();
-        let rest = n.text.trim();
+        let shown = if n.note_type == "markdown" { markdown::plain_text(&n.text) } else { n.text.clone() };
+        let rest = shown.trim();
         let (title, preview) = if written.is_empty() { (rest.lines().next().unwrap_or("").to_string(), rest.lines().skip(1).collect::<Vec<_>>().join(" ")) } else { (written.to_string(), rest.replace('\n', " ")) };
         let tags = n.tags.iter().map(|t| leaf(t)).collect::<Vec<_>>().join(", ");
         let note = [preview.chars().take(120).collect::<String>(), tags].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
@@ -148,10 +149,10 @@ impl Core {
         Line {
             id: n.id.clone(), title: if title.is_empty() { "Untitled".into() } else { title }, note, value, mark,
             badge: if n.pinned && !bin { "Pinned".into() } else { String::new() },
-            // the box shows while the tick plays. It cannot be pressed apart from its row yet, so ticking is the key at the end
-            ticked: self.finishing(of).then_some(true),
-            buttons: vec![], keys: if !bin && n.on_list { vec![key(Icon::Check, if n.archived { "Bring back" } else { "Done" }, act("done").of(of))] } else { vec![] },
-            swipe_right: (!bin).then(|| self.pull(n, self.settings.swipe_right)).flatten(),
+            ticked: (!bin && n.on_list).then(|| n.archived || self.finishing(of)),
+            // the box ticks it off, the rest of the row opens it
+            tick: (!bin && n.on_list).then(|| act("done").of(of)),
+            buttons: vec![],             swipe_right: (!bin).then(|| self.pull(n, self.settings.swipe_right)).flatten(),
             swipe_left: (!bin).then(|| self.pull(n, self.settings.swipe_left)).flatten(),
             act: Some(act(if bin { "restore_ask" } else { "open" }).of(of)), menu, ..Line::default()
         }

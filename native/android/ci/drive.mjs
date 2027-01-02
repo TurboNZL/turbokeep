@@ -16,7 +16,7 @@ async function tap(l, { wait = 1300, tries = 6 } = {}) { for (let i = 0; i < tri
 const type = async (t) => { for (let i = 0; i < t.length; i += 12) sh(`input text '${t.slice(i, i + 12).replaceAll(' ', '%s')}'`); await sleep(900); };
 const back = async () => { sh('input keyevent 4'); await sleep(1300); };
 const says = (l) => !!find(l); const soon = async (...all) => { for (let i = 0; i < 8; i++) { const n = nodes(); if (all.every((l) => find(l, n))) return true; await sleep(1200); } return false; };
-const swipe = async (l, left) => { const n = find(l); if (!n?.b) return check(`"${l}" to swipe`, false); const y = (n.b[1] + n.b[3]) >> 1; sh(left ? `input swipe 850 ${y} 120 ${y} 500` : `input swipe 200 ${y} 950 ${y} 500`); await sleep(1800); };
+const swipe = async (l, left) => { const n = find(l); if (!n?.b) return check(`"${l}" to swipe`, false); const y = (n.b[1] + n.b[3]) >> 1; sh(left ? `input swipe 850 ${y} 120 ${y} 250` : `input swipe 200 ${y} 950 ${y} 250`); await sleep(1800); };
 
 const restart = async () => { sh(`am force-stop ${APP}`); sh(`am start -n ${APP}/app.turbokeep.MainActivity`); await sleep(5000); };
 // a slow pull, photographed half way: what a swipe shows under the row
@@ -47,6 +47,8 @@ try {
   await swipe('Water the plants', false); shot('05-after'); check('a swipe to the right archives', !!(await titled('Water the plants', 'view=archived'))); shot('05-swiped'); await tap('Undo', { wait: 2000 }); check('and undo brings it back', !!(await titled('Water the plants', 'list=1')));
   await swipe('Old receipt', true); check('a swipe to the left bins it', !!(await titled('Old receipt', 'view=trashed')));
 
+  // the box ticks, the row opens
+  { const n = find('Book the ferry'); if (n?.b) { sh(`input tap 95 ${(n.b[1] + n.b[3]) >> 1}`); await sleep(2500); } check('the box ticks a task off', !!(await titled('Book the ferry', 'view=archived')), JSON.stringify(nodes().map((x) => x.t || x.d).filter(Boolean))); shot('05-ticked'); await tap('Undo', { wait: 2000 }); }
   await tap('Packing', { wait: 2000 }); shot('06-written'); check('a Markdown note is read', says('Bags') && says('torch')); await back();
   await tap('Call the plumber', { wait: 2000 }); shot('07-note'); await tap('Note'); await type('Tuesday morning'); await sleep(2500); check('what is typed is saved', (await titled('Call the plumber', 'list=1'))?.text === 'Tuesday morning', JSON.stringify((await titled('Call the plumber', 'list=1'))?.text)); await back(); await back();
   check('back at the list', await soon('Book the ferry'));
