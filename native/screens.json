@@ -1,0 +1,7 @@
+{
+  "icons": ["House", "Archive", "ArchiveRestore", "Trash2", "Settings", "Plus", "Check", "Pin", "PinOff", "Tag", "Calendar", "Link2", "ArrowUpDown", "ListChecks", "Undo2", "Ellipsis", "ScanLine", "Search", "FileText", "ListPlus"],
+  "own": {},
+  "copies": ["screens"],
+  "painters": [],
+  "says": {}
+}

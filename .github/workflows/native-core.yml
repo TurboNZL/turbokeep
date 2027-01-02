@@ -3,7 +3,7 @@ name: Native core
 on:
   push:
     branches-ignore: [main]
-    paths: ['native/**', '.github/workflows/native-core.yml']
+    paths: ['native/**', 'scripts/screens-gate.mjs', '.turboengine.json', '.github/workflows/native-core.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,5 +12,6 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: cargo test --locked
+      - run: cargo test --locked --workspace
         working-directory: native
+      - run: node scripts/screens-gate.mjs

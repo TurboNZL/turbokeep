@@ -1,0 +1,70 @@
+//! The pages, as a painter gets them: every name has its place, and pressing what is there does what it says.
+use keep_core::app::{Core, Deed};
+use keep_core::pages::{Bin, Editor, Home, Preferences, LAYOUTS};
+use keep_core::screens::words;
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet};
+use turbo_screens::*;
+
+fn answer(c: &mut Core, path: &str, body: Value) {
+    let id = c.take_deeds().into_iter().find_map(|d| match d { Deed::Request { id, request } if request.url.contains(path) => Some(id), _ => None }).unwrap_or_else(|| panic!("no request for {path}"));
+    c.answer(id, 200, &body.to_string());
+}
+fn signed_in() -> Core {
+    let mut c = Core::default();
+    c.now = 1_800_000_000_000;
+    c.start(&BTreeMap::from([("server".to_string(), json!({ "url": "https://k.example", "token": "t" }))]));
+    answer(&mut c, "/api/notes?", json!([{ "id": "a", "title": "Milk", "text": "two pints", "onList": true, "updatedAt": "u1", "tags": ["home.shop"], "dueDate": "2027-01-15" }]));
+    c
+}
+fn press(c: &mut Core, name: &str, of: Value, value: Value) { c.act(name, &of, &value, &json!({}), "new"); }
+
+#[test]
+fn the_layouts_place_every_name() {
+    let faults: Vec<String> = [LAYOUTS[0].faults::<Home>(), LAYOUTS[1].faults::<Bin>(), LAYOUTS[2].faults::<Editor>(), LAYOUTS[3].faults::<Preferences>()].concat();
+    assert_eq!(faults, Vec::<String>::new());
+}
+
+#[test]
+fn nothing_is_described_without_a_name() {
+    let mut c = signed_in();
+    let mut bad = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut look = |c: &Core| {
+        let (page, w) = c.page_shown();
+        seen.extend(names_on(&w.screen));
+        match page { "Home" => bad.extend(unnamed::<Home>(&w.screen)), "Bin" => bad.extend(unnamed::<Bin>(&w.screen)), "Editor" => bad.extend(unnamed::<Editor>(&w.screen)), "Preferences" => bad.extend(unnamed::<Preferences>(&w.screen)), _ => {} }
+    };
+    look(&c);
+    press(&mut c, "open", json!("a"), Value::Null);
+    look(&c);
+    press(&mut c, "back", Value::Null, Value::Null);
+    for tab in ["archive", "bin", "settings"] { press(&mut c, "tab", Value::Null, json!(tab)); look(&c); }
+    assert_eq!(bad, Vec::<String>::new());
+    for n in ["Add", "Notes", "Title", "Text", "Pin", "Done", "More", "Look", "Items", "Connection", "ThisApp"] { assert!(seen.contains(n), "{n} was on no screen"); }
+}
+
+#[test]
+fn the_first_screen_has_no_dock_and_the_code_field_connects() {
+    let mut c = Core::default();
+    c.start(&BTreeMap::new());
+    let w = c.window();
+    assert!(w.tabs.is_empty() && w.screen.join.is_some());
+    press(&mut c, "code", Value::Null, json!("nonsense"));
+    assert_eq!(c.window().screen.join.unwrap().step, Step::Failed);
+    assert_eq!(words().how.len(), 3);
+}
+
+#[test]
+fn a_rows_menu_and_the_sheets_change_the_note() {
+    let mut c = signed_in();
+    let w = c.window();
+    assert_eq!(w.tabs.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["home", "archive", "bin", "settings"]);
+    press(&mut c, "tags", json!("a"), Value::Null);
+    assert_eq!(c.window().screen.sheet.unwrap().title, "Tags");
+    c.take_deeds();
+    press(&mut c, "set_due", json!(["a", "2027-02-01"]), Value::Null);
+    let sent = c.take_deeds().into_iter().find_map(|d| match d { Deed::Request { request, .. } => request.body, _ => None }).unwrap();
+    assert_eq!(sent, r#"{"dueDate":"2027-02-01"}"#);
+    assert!(c.window().screen.sheet.is_none());
+}

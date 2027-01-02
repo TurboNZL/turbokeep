@@ -22,7 +22,8 @@
     "engine-sync",
     "droid-auto-hook",
     "self-hosted-server",
-    "compose-kit"
+    "compose-kit",
+    "screens"
   ],
   "themes": "on",
   "moved": {},

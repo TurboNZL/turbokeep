@@ -26,6 +26,8 @@ const AHEAD: usize = 120;
 #[serde(rename_all = "lowercase")]
 pub enum Swipe { Nothing, Archive, Bin, Pin, Edit, Tags, Due }
 impl Swipe {
+    /// As it is written down.
+    pub fn key(self) -> &'static str { match self { Swipe::Nothing => "nothing", Swipe::Archive => "archive", Swipe::Bin => "bin", Swipe::Pin => "pin", Swipe::Edit => "edit", Swipe::Tags => "tags", Swipe::Due => "due" } }
     pub fn label(self) -> &'static str { match self { Swipe::Nothing => "Nothing", Swipe::Archive => "Archive", Swipe::Bin => "Move to the bin", Swipe::Pin => "Pin", Swipe::Edit => "Edit", Swipe::Tags => "Tags", Swipe::Due => "Due date" } }
 }
 
@@ -34,6 +36,7 @@ impl Swipe {
 #[serde(rename_all = "lowercase")]
 pub enum TasksInTags { #[default] Never, Home, Archive, Both }
 impl TasksInTags {
+    pub fn key(self) -> &'static str { match self { TasksInTags::Never => "never", TasksInTags::Home => "home", TasksInTags::Archive => "archive", TasksInTags::Both => "both" } }
     pub fn label(self) -> &'static str { match self { TasksInTags::Never => "Nowhere (only notes sent to the tag)", TasksInTags::Home => "Just Home", TasksInTags::Archive => "Just the Archive", TasksInTags::Both => "Home and the Archive" } }
     pub fn on(self, p: Page) -> bool { self == TasksInTags::Both || (self == TasksInTags::Home && p == Page::Home) || (self == TasksInTags::Archive && p == Page::Archive) }
 }
@@ -52,6 +55,10 @@ impl Default for Settings {
     fn default() -> Self { Settings { style: String::new(), palette: String::new(), follow: true, tasks_in_tags: TasksInTags::Never, swipe_right: Swipe::Archive, swipe_left: Swipe::Bin, mono_notes: false, sorts: BTreeMap::new() } }
 }
 
+/// What slid up over the page.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Sheet { Tags(String), Due(String), Browse }
+
 /// What only the host can do.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Deed {
@@ -60,6 +67,8 @@ pub enum Deed {
     /// Write `value` down under `key`, or forget it when there is none. All that is kept comes back to `start`.
     Keep { key: String, value: Option<Value> },
     Copy(String),
+    /// Read a square code with the camera and give its text to `scanned`.
+    Scan,
     /// The lists changed: widgets and anything like them are out of date.
     Widgets,
 }
@@ -115,6 +124,7 @@ pub struct Core {
     pub elsewhere: Vec<(Page, usize)>,
     pub error: Option<String>,
     pub open: Option<Open>,
+    pub sheet: Option<Sheet>,
     /// One for every note that still has something to send, and the open one.
     savers: BTreeMap<String, Saver>,
     whole: Whole,
@@ -154,6 +164,20 @@ fn patched(n: &Note, patch: &Map<String, Value>) -> Note {
 }
 
 impl Core {
+    /// One step back: what lies on top goes first. False when there is nothing left, and the host may leave.
+    pub fn back(&mut self) -> bool {
+        if self.failure.is_some() { self.start_again(); }
+        else if self.sheet.is_some() { self.sheet = None; }
+        else if self.pairing.is_some() { self.pairing = None; }
+        else if self.open.is_some() { self.close(); }
+        else if !self.filter().q.is_empty() { self.search(""); }
+        else if !self.filter().tag.is_empty() { let f = Filter { tag: String::new(), ..self.filter() }; self.show(f); }
+        else if self.page != Page::Home { self.visit(Page::Home); }
+        else { return false; }
+        true
+    }
+    pub(crate) fn push(&mut self, d: Deed) { self.deeds.push(d); }
+
     pub fn take_deeds(&mut self) -> Vec<Deed> { std::mem::take(&mut self.deeds) }
     pub fn connected(&self) -> bool { self.connected }
     pub fn server(&self) -> Option<&Server> { self.server.as_ref() }
@@ -318,7 +342,8 @@ impl Core {
     pub fn sort(&self, f: &Filter) -> Sort { self.settings.sorts.get(&f.sort_key()).and_then(|k| Sort::of(k)).unwrap_or(Sort::Manual) }
     pub fn choose_sort(&mut self, f: &Filter, s: Sort) { self.settings.sorts.insert(f.sort_key(), s.key().into()); self.keep_settings(); }
 
-    fn zone(&self) -> FixedOffset { FixedOffset::east_opt(self.offset * 60).unwrap_or_else(|| FixedOffset::east_opt(0).unwrap()) }
+    pub(crate) fn today(&self) -> chrono::NaiveDate { self.time().with_timezone(&self.zone()).date_naive() }
+    pub(crate) fn zone(&self) -> FixedOffset { FixedOffset::east_opt(self.offset * 60).unwrap_or_else(|| FixedOffset::east_opt(0).unwrap()) }
     fn time(&self) -> DateTime<Utc> { DateTime::from_timestamp_millis(self.now as i64).unwrap_or_default() }
     fn date_title(&self) -> String { self.time().with_timezone(&self.zone()).format("%A, %-d %b %Y at %H:%M").to_string() }
 
@@ -327,8 +352,7 @@ impl Core {
         let f = self.filter();
         let with = self.with_tasks(f.page);
         let list: Vec<Note> = self.raw(&f).iter().filter(|n| f.matches(n, with)).cloned().collect();
-        let zone = self.zone();
-        let mut out = f.order(&list, self.sort(&f), self.time().with_timezone(&zone).date_naive(), &zone);
+        let mut out = f.order(&list, self.sort(&f), self.today(), &self.zone());
         if let Some(ids) = &self.dragged { out.sort_by_key(|n| ids.iter().position(|i| *i == n.id).unwrap_or(usize::MAX)); }
         out
     }
@@ -339,7 +363,7 @@ impl Core {
 
     pub fn visit(&mut self, p: Page) {
         if p == self.page { if self.open.is_some() { self.close(); } return; }
-        self.close(); self.page = p; self.dragged = None;
+        self.close(); self.page = p; self.dragged = None; self.sheet = None;
         self.refresh();
     }
     pub fn show(&mut self, f: Filter) { self.page = f.page; self.set_filter(f); self.dragged = None; self.refresh(); }
