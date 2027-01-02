@@ -189,7 +189,11 @@ impl Core {
         s.sections = self.state_of(Home::Trouble, Home::Busy);
         if !archive && f.q.is_empty() && !f.is_due_soon() {
             let hint = if f.tag.is_empty() { "Add a task".to_string() } else { format!("Add to {}", leaf(&f.tag)) };
-            s.sections.push(named(Home::Add, "", Set::Bare, vec![Part::Field { field: input("add", &hint, self.draft.clone(), Typing::Words), save: Some(button("Add", act("add")).strong()), live: Some(act("draft")), left: None }]));
+            // the field's own button shows once it differs from what the core put there; words the core gave back need one of their own
+            let field = input(&format!("add{}", self.box_turn), &hint, self.box_text.clone(), Typing::Words);
+            let mut parts = vec![Part::Field { field, save: Some(button("Add", act("add")).strong()), live: Some(act("draft")), left: None }];
+            if !self.box_text.is_empty() && self.draft == self.box_text { parts.push(button("Add", act("add")).strong().part()); }
+            s.sections.push(named(Home::Add, "", Set::Bare, parts));
         }
         let rows: Vec<Part> = self.notes().iter().map(|n| self.row(n).into()).collect();
         if rows.is_empty() && self.known() {
@@ -381,7 +385,7 @@ impl Core {
             ("sort", _) => if let Some(s) = Sort::of(&target) { let f = self.filter(); self.choose_sort(&f, s); },
             ("search", _) => self.search(&said_value),
             ("draft", _) => self.type_draft(id, &said_value),
-            ("add", _) => { let typed = text("add"); if !typed.is_empty() { self.draft = typed; } self.add(id, vec![]); }
+            ("add", _) => { let typed = text(&format!("add{}", self.box_turn)); if !typed.is_empty() { self.draft = typed; } self.add(id, vec![]); }
             ("type_title", _) => self.typed("title", &said_value),
             ("type_text", _) => self.typed("text", &said_value),
             // changing what it is does not take the keyboard away

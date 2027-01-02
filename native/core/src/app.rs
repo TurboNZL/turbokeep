@@ -140,6 +140,8 @@ pub struct Core {
     widgets_due: Option<u64>,
     /// What is typed in the add box. `ask_focus` goes up to ask the box to take the keyboard.
     pub draft: String, pub ask_focus: u32,
+    /// What the core last put in the add box, and how often it has: a painter keeps what is typed until this goes up.
+    pub(crate) box_text: String, pub(crate) box_turn: u32,
     growing: bool,
     /// Connecting: under way, why it did not work, and success shown before the app opens.
     pub busy: bool, pub failure: Option<Failure>, pub joined: bool,
@@ -183,6 +185,9 @@ impl Core {
         true
     }
     pub(crate) fn push(&mut self, d: Deed) { self.deeds.push(d); }
+
+    /// The core changes what is in the add box.
+    fn fill(&mut self, text: String) { self.draft = text.clone(); self.box_text = text; self.box_turn += 1; }
 
     pub fn take_deeds(&mut self) -> Vec<Deed> { std::mem::take(&mut self.deeds) }
     pub fn connected(&self) -> bool { self.connected }
@@ -245,7 +250,7 @@ impl Core {
     pub fn undo(&mut self) {
         match self.notice.take().and_then(|n| n.undo) {
             Some(Undo::Change { note, patch }) => self.change(&note, patch),
-            Some(Undo::Draft(was)) => { self.draft = was; self.ask_focus += 1; }
+            Some(Undo::Draft(was)) => { self.fill(was); self.ask_focus += 1; }
             None => {}
         }
     }
@@ -553,7 +558,7 @@ impl Core {
         if !self.connected { return; }
         let typed = self.draft.trim().to_string();
         if typed.is_empty() { return; }
-        self.draft.clear();
+        self.fill(String::new());
         let tag = self.filter().tag;
         let mut tags: Vec<String> = Vec::new();
         for t in std::iter::once(&tag).chain(&send_to) { if !t.is_empty() && !tags.contains(t) { tags.push(t.clone()); } }
@@ -563,7 +568,8 @@ impl Core {
     }
     /// Puts away what was typed without adding it.
     pub fn discard(&mut self) {
-        let was = std::mem::take(&mut self.draft);
+        let was = self.draft.clone();
+        self.fill(String::new());
         if !was.trim().is_empty() { self.say_undo("Not added", Some(Undo::Draft(was))); }
     }
     /// The add box's text; a long one becomes an item with its editor open, and what is typed meanwhile goes with it.
@@ -760,7 +766,7 @@ impl Core {
                     if !sent_to.is_empty() { self.say(format!("Sent to {}", sent_to.join(", "))); }
                 }
                 // what was typed goes back into the box: nothing is lost
-                Err(e) => { self.remove(&shown); if self.draft.is_empty() { self.draft = typed; } self.say(e.message); }
+                Err(e) => { self.remove(&shown); if self.draft.is_empty() { self.fill(typed); } self.say(e.message); }
             },
             Job::Grow { typed } => {
                 self.growing = false;
@@ -770,7 +776,8 @@ impl Core {
                         self.close();
                         self.savers.insert(made.id.clone(), Saver::new(&made.updated_at));
                         self.open = Some(Open { id: made.id.clone(), pick_tags: false, focus: true, note: Some(made.clone()), writing: true });
-                        let all = std::mem::take(&mut self.draft);
+                        let all = self.draft.clone();
+                        self.fill(String::new());
                         if all != typed { self.typed(if made.auto_title { "text" } else { "title" }, &all); }
                     }
                     Err(e) => self.say(e.message),

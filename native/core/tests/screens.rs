@@ -157,3 +157,20 @@ fn a_host_talks_to_it_in_json() {
     assert_eq!(back["deeds"][0]["do"], "leave");
     assert!(say(&mut c, "code", json!({ "text": "x" }))["wrong"].is_string());
 }
+
+#[test]
+fn the_add_box_keeps_its_button_while_typing_and_gets_the_words_back() {
+    let mut c = signed_in();
+    let field = |c: &Core| { let s = c.window().screen.sections.into_iter().find(|s| s.name == "Add").unwrap(); let n = s.parts.len(); let Part::Field { field, save, .. } = s.parts.into_iter().next().unwrap() else { panic!() }; (field.id, field.text, save.is_some(), n) };
+    let (id, ..) = field(&c);
+    press(&mut c, "draft", Value::Null, json!("Eggs"));
+    // the same box, still empty as far as the core put anything there: what was typed differs, so the button shows
+    assert_eq!(field(&c), (id.clone(), String::new(), true, 1));
+    c.take_deeds();
+    press(&mut c, "add", Value::Null, Value::Null);
+    let (next, text, ..) = field(&c);
+    assert!(next != id && text.is_empty());
+    let sent = c.take_deeds().into_iter().find_map(|d| match d { Deed::Request { id, request } if request.method == "POST" => Some(id), _ => None }).unwrap();
+    c.answer(sent, 0, "");
+    assert_eq!((field(&c).1, field(&c).3), ("Eggs".into(), 2));
+}

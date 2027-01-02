@@ -18,6 +18,10 @@ const back = async () => { sh('input keyevent 4'); await sleep(1300); };
 const says = (l) => !!find(l); const soon = async (...all) => { for (let i = 0; i < 8; i++) { const n = nodes(); if (all.every((l) => find(l, n))) return true; await sleep(1200); } return false; };
 const swipe = async (l, left) => { const n = find(l); if (!n?.b) return check(`"${l}" to swipe`, false); const y = (n.b[1] + n.b[3]) >> 1; sh(left ? `input swipe 850 ${y} 120 ${y} 250` : `input swipe 200 ${y} 950 ${y} 250`); await sleep(1800); };
 
+const restart = async () => { sh(`am force-stop ${APP}`); sh(`am start -n ${APP}/app.turbokeep.MainActivity`); await sleep(5000); };
+// a slow pull, photographed half way: what a swipe shows under the row
+const pulling = async (l, name) => { const n = find(l); if (!n?.b) return; const y = (n.b[1] + n.b[3]) >> 1; sh(`input swipe 200 ${y} 950 ${y} 4000 & sleep 2.5; screencap -p /sdcard/mid.png; wait`); writeFileSync(`${out}/${name}.png`, adb('exec-out', 'cat', '/sdcard/mid.png')); await sleep(2000); };
+
 const data = mkdtempSync(join(tmpdir(), 'keep-'));
 const server = spawn('node', ['apps/server/dist/server.mjs'], { env: { ...process.env, TURBOKEEP_DATA: data, TURBOKEEP_PORT: String(PORT), HOST: '127.0.0.1', TURBOKEEP_ADMIN_USER: 'sam', TURBOKEEP_ADMIN_PASSWORD: 'a long test password' }, stdio: 'inherit' });
 const url = `http://127.0.0.1:${PORT}`; let token = '';
@@ -28,7 +32,7 @@ try {
   for (let i = 0; ; i++) { try { await api('GET', '/api/health'); break; } catch (e) { if (i > 40) throw e; await sleep(500); } }
   token = (await api('POST', '/api/auth/login', { username: 'sam', password: 'a long test password', device: 'CI' })).token;
   const noon = new Date(); noon.setHours(12, 0, 0, 0);
-  for (const [title, more] of [['Book the ferry', { dueDate: noon.toISOString() }], ['Water the plants', {}], ['Call the plumber', { tags: ['house'] }], ['Packing', { noteType: 'markdown', text: '## Bags\n\n- [ ] torch\n- [x] tent\n\nSee **the shed** first.' }], ['Old receipt', {}]]) await api('POST', '/api/notes', { title, onList: true, ...more });
+  for (const [title, more] of [['Book the ferry', { dueDate: noon.toISOString() }], ['Water the plants', {}], ['Call the plumber', { tags: ['house'] }], ['Packing', { noteType: 'markdown', text: '## Bags\n\n- [ ] torch\n- [x] tent\n\nSee **the shed** first.' }], ['Old receipt', {}], ['Wifi password', { onList: false, tags: ['house'] }]]) await api('POST', '/api/notes', { title, onList: true, ...more });
 
   adb('install', '-r', apk); adb('logcat', '-c'); sh('cmd uimode night yes'); sh('settings put secure show_ime_with_hard_keyboard 0'); sh(`pm grant ${APP} android.permission.CAMERA || true`);
   adb('reverse', `tcp:${PORT}`, `tcp:${PORT}`);
@@ -37,8 +41,8 @@ try {
   sh(`am start -a android.intent.action.VIEW -d 'turbokeep://pair?code=${code}' ${APP}`); await sleep(2500); shot('02-asks'); await tap('Connect', { wait: 2500 });
   const paired = await soon('Home', 'Book the ferry'); check('paired, and the list is there', paired); await sleep(1500); shot('03-home'); if (!paired) throw new Error('not paired: nothing after this can work');
 
-  await tap('Add a task'); await type('Buy stamps'); await tap('Add', { wait: 2000 }); check('a task is added', !!(await titled('Buy stamps', 'list=1'))); await back(); shot('04-added');
-  await swipe('Water the plants', false); check('a swipe to the right archives', !!(await titled('Water the plants', 'view=archived'))); shot('05-swiped'); await tap('Undo', { wait: 2000 }); check('and undo brings it back', !!(await titled('Water the plants', 'list=1')));
+  await tap('Add a task'); await type('Buy stamps'); shot('04-typing'); await tap('Add', { wait: 2000 }); check('a task is added', !!(await titled('Buy stamps', 'list=1'))); shot('04-added'); await restart();
+  await pulling('Call the plumber', '05-pulling'); console.log('after a slow pull:', JSON.stringify((await notes('view=archived')).map((n) => n.title))); await restart(); await swipe('Water the plants', false); shot('05-after'); check('a swipe to the right archives', !!(await titled('Water the plants', 'view=archived'))); shot('05-swiped'); await tap('Undo', { wait: 2000 }); check('and undo brings it back', !!(await titled('Water the plants', 'list=1')));
   await swipe('Old receipt', true); check('a swipe to the left bins it', !!(await titled('Old receipt', 'view=trashed')));
 
   await tap('Packing', { wait: 2000 }); shot('06-written'); check('a Markdown note is read', says('Bags') && says('torch')); await back();
