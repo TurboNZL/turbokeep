@@ -188,7 +188,9 @@ impl Core {
             let words = if !f.q.is_empty() { "Nothing here matches" } else if archive { "Nothing is archived" } else { "Nothing to do" };
             s.sections.push(named(Home::Nothing, "", Set::Bare, vec![Part::Blank { icon: Icon::ListChecks, text: words.into() }]));
         } else if !rows.is_empty() {
-            s.sections.push(named(Home::Notes, "", Set::Lines, rows));
+            let mut notes = named(Home::Notes, "", Set::Lines, rows);
+            if f.can_reorder(self.sort(&f)) { notes.shift = Some(act("shift")); }
+            s.sections.push(notes);
         }
         if !self.elsewhere.is_empty() {
             let links = self.elsewhere.iter().map(|(p, n)| { let place = PLACES.iter().find(|x| x.3 == *p).map_or(("home", "Home", Icon::House), |x| (x.0, x.1, x.2)); Link { title: place.1.into(), note: format!("{n} found"), icon: place.2, act: act("elsewhere").of(place.0) } }).collect();
@@ -325,6 +327,7 @@ impl Core {
             ("pin", Some(n)) => self.pin(&n),
             ("done", Some(n)) => self.toggle_done(&n),
             ("bin", Some(n)) => self.bin(&n),
+            ("shift", _) => if let (Some(moved), Some(passed)) = (value["id"].as_str(), value["passed"].as_str()) { self.shift(moved, passed); self.drop_note(moved); },
             ("swipe_archive", Some(n)) => if n.archived { self.toggle_done(&n) } else { self.finish(&n.id) },
             ("restore", Some(n)) => self.restore(&n),
             ("restore_ask", Some(n)) => self.say(format!("“{}” is in the bin. Restore it from its menu.", n.name())),

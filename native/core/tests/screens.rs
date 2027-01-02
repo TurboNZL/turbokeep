@@ -99,3 +99,18 @@ fn pulling_a_row_does_what_was_chosen() {
     let Some(Part::Line(l)) = row(&c) else { panic!("not back") };
     assert!(l.swipe_right.is_none());
 }
+
+#[test]
+fn a_dragged_row_moves_only_in_your_own_order() {
+    let mut c = signed_in();
+    let shift = |c: &Core| c.window().screen.sections.into_iter().find(|s| s.name == "Notes").unwrap().shift;
+    assert_eq!(shift(&c).unwrap().act, "shift");
+    c.draft = "Eggs".into();
+    c.add("b", vec![]);
+    c.take_deeds();
+    press(&mut c, "shift", Value::Null, json!({ "id": "b", "passed": "a" }));
+    let sent = c.take_deeds().into_iter().find_map(|d| match d { Deed::Request { request, .. } if request.url.ends_with("/api/notes/b/move") => request.body, _ => None }).unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&sent).unwrap(), json!({ "above": "a", "below": null }));
+    press(&mut c, "sort", json!("title"), Value::Null);
+    assert!(shift(&c).is_none());
+}
