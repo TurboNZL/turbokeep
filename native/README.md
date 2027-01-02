@@ -4,7 +4,7 @@ The rewrite onto one Rust core and the engine's two painters (Compose on Android
 
 1. **Rules** (`core`, done): what `apps/android/.../core` does, with its tests.
 2. **State and requests** (done for the notes themselves): `app` is what `ui/Store.kt` does (connecting, lists, search, changes with undo, own order, adding, the open note), with `save`, `whole` and `api`. Not yet in: what the settings pages and tag editing ask of the server (password, tokens, all tags, server update, import, export, emoji pictures); those come with their pages.
-3. **Pages** (`core/src/screens.rs`, names and layouts in `pages.rs`): connect, Home, Archive, Bin, the open note, Settings, and the sheets for tags and due dates, described with the engine's `screens` module (`screens/`, a copy; `scripts/screens-gate.mjs` checks it). The painters come next: `jni` and a Compose app with `turbonzl.kit.paint`.
+3. **Pages** (`core/src/screens.rs`, names and layouts in `pages.rs`): connect, Home, Archive, Bin, the open note, Settings, and the sheets for tags and due dates, described with the engine's `screens` module (`screens/`, a copy; `scripts/screens-gate.mjs` checks it). The phone draws them with the kit's painter (`jni/`, `android/`): a try-out app with its own id, beside the released one. The workflow "Native app" builds it and uses it on an emulator. Not in it yet: widgets, voice, sharing into the app, its own updater.
 4. Desktop and browser with `egui-paint`.
 
 ## Shared parts this needed

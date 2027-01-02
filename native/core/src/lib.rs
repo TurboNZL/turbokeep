@@ -5,6 +5,7 @@ pub mod api;
 pub mod app;
 pub mod due;
 pub mod filter;
+pub mod host;
 pub mod markdown;
 pub mod note;
 pub mod pages;

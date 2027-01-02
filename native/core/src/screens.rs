@@ -148,8 +148,8 @@ impl Core {
         Line {
             id: n.id.clone(), title: if title.is_empty() { "Untitled".into() } else { title }, note, value, mark,
             badge: if n.pinned && !bin { "Pinned".into() } else { String::new() },
-            ticked: (!bin && n.on_list).then(|| n.archived || self.finishing(of)),
-            // a tick box is pressed for "done"; the row itself opens
+            // the box shows while the tick plays. It cannot be pressed apart from its row yet, so ticking is the key at the end
+            ticked: self.finishing(of).then_some(true),
             buttons: vec![], keys: if !bin && n.on_list { vec![key(Icon::Check, if n.archived { "Bring back" } else { "Done" }, act("done").of(of))] } else { vec![] },
             swipe_right: (!bin).then(|| self.pull(n, self.settings.swipe_right)).flatten(),
             swipe_left: (!bin).then(|| self.pull(n, self.settings.swipe_left)).flatten(),
@@ -396,7 +396,8 @@ impl Core {
             ("copy_detail", _) => if let Some(f) = &self.failure { let d = f.detail.clone(); self.push(Deed::Copy(d)); },
             ("opened", _) => { let shown = if said_value.is_empty() { "expressive".to_string() } else { said_value }; self.enter(&shown); }
             ("sign_out", _) => self.sign_out(),
-            ("back", _) => { self.back(); }
+            ("back", _) => if !self.back() { self.push(Deed::Leave); },
+            ("undo", _) => self.undo(),
             ("look", _) => {
                 match target.as_str() {
                     "style" => self.settings.style = said_value,

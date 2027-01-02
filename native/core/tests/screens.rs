@@ -145,3 +145,15 @@ fn the_tags_stand_in_a_column_of_their_own() {
     let Part::Line(l) = &rail.parts[0] else { panic!("no tag") };
     assert_eq!((l.title.as_str(), l.value.as_str()), ("home", "2"));
 }
+
+#[test]
+fn a_host_talks_to_it_in_json() {
+    let mut c = Core::default();
+    let say = |c: &mut Core, name: &str, args: Value| -> Value { serde_json::from_str(&c.call(name, &args.to_string())).unwrap() };
+    assert_eq!(say(&mut c, "hello", json!({}))["look"]["palette"], "purple");
+    say(&mut c, "start", json!({ "now": 1_800_000_000_000u64, "offset": 0, "kept": { "server": { "url": "https://k.example", "token": "t" } } }));
+    assert_eq!(say(&mut c, "screen", json!({}))["tab"], "home");
+    let back = say(&mut c, "act", json!({ "act": "back" }));
+    assert_eq!(back["deeds"][0]["do"], "leave");
+    assert!(say(&mut c, "code", json!({ "text": "x" }))["wrong"].is_string());
+}

@@ -73,6 +73,10 @@ pub enum Deed {
     Open(String),
     /// The lists changed: widgets and anything like them are out of date.
     Widgets,
+    /// The line at the bottom, for `ms`. With `undo`, pressing it there calls `undo`.
+    Say { text: String, undo: bool, ms: u64 },
+    /// Nothing is left to go back to.
+    Leave,
 }
 
 /// What the line at the bottom can undo.
@@ -232,8 +236,10 @@ impl Core {
 
     pub fn say(&mut self, text: impl Into<String>) { self.say_undo(text, None); }
     fn say_undo(&mut self, text: impl Into<String>, undo: Option<Undo>) {
-        let until = self.now + if undo.is_some() { 7000 } else { 3500 };
-        self.notice = Some(Notice { text: text.into(), undo, until });
+        let ms = if undo.is_some() { 7000 } else { 3500 };
+        let text = text.into();
+        self.deeds.push(Deed::Say { text: text.clone(), undo: undo.is_some(), ms });
+        self.notice = Some(Notice { text, undo, until: self.now + ms });
     }
     pub fn dismiss(&mut self) { self.notice = None; }
     pub fn undo(&mut self) {

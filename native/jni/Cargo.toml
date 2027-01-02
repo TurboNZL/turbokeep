@@ -1,0 +1,14 @@
+[package]
+name = "keep-jni"
+version = "0.1.0"
+edition = "2021"
+license = "PolyForm-Noncommercial-1.0.0"
+description = "The core for the Android app"
+
+[lib]
+name = "turbokeep"
+crate-type = ["cdylib"]
+
+[dependencies]
+keep-core = { path = "../core" }
+jni = "0.21"
