@@ -2,6 +2,7 @@
 //! No screen code, no network, no files.
 
 pub mod api;
+pub mod app;
 pub mod due;
 pub mod filter;
 pub mod markdown;

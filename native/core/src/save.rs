@@ -37,6 +37,12 @@ impl Saver {
     pub fn base(&self) -> &str { &self.base }
     pub fn dirty(&self) -> bool { self.pending.is_some() }
     pub fn theirs(&self) -> Option<&Note> { self.theirs.as_ref() }
+    /// What was typed and the server has not confirmed: on its way, or waiting.
+    pub fn unsaved(&self) -> Map<String, Value> {
+        let mut all = self.sending.clone().unwrap_or_default();
+        all.extend(self.pending.clone().unwrap_or_default());
+        all
+    }
     /// When to call `tick` next.
     pub fn due(&self) -> Option<u64> { self.due }
 

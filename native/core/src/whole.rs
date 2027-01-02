@@ -26,17 +26,17 @@ impl Whole {
         (w.updated_at == n.updated_at).then(|| Note { text: w.text.clone(), ..n.clone() })
     }
 
-    /// Keeps a note that came whole from the server; the ones kept longest ago go first.
-    pub fn keep(&mut self, n: &Note) {
-        if !n.cut() { return; }
+    /// Keeps a note that came whole from the server; the ones kept longest ago go first. Returns the ids that went.
+    pub fn keep(&mut self, n: &Note) -> Vec<String> {
+        if !n.cut() { return Vec::new(); }
         self.kept.retain(|w| w.id != n.id);
         self.kept.push(n.clone());
-        self.trim();
+        self.trim()
     }
 
-    fn trim(&mut self) {
+    fn trim(&mut self) -> Vec<String> {
         let over = self.kept.len().saturating_sub(self.most);
-        self.kept.drain(..over);
+        self.kept.drain(..over).map(|n| n.id).collect()
     }
 
     pub fn forget(&mut self) { self.kept.clear(); }
