@@ -14,7 +14,7 @@ fn signed_in() -> Core {
     let mut c = Core::default();
     c.now = 1_800_000_000_000;
     c.start(&BTreeMap::from([("server".to_string(), json!({ "url": "https://k.example", "token": "t" }))]));
-    answer(&mut c, "/api/notes?", json!([{ "id": "a", "title": "Milk", "text": "two pints", "onList": true, "updatedAt": "u1", "tags": ["home.shop"], "dueDate": "2027-01-15" }]));
+    answer(&mut c, "/api/notes?", json!([{ "id": "a", "title": "Milk", "text": "two pints", "onList": true, "updatedAt": "u1", "tags": ["home.shop"], "dueDate": "2027-01-15T12:00:00.000Z" }]));
     c
 }
 fn press(c: &mut Core, name: &str, of: Value, value: Value) { c.act(name, &of, &value, &json!({}), "new"); }
@@ -65,7 +65,7 @@ fn a_rows_menu_and_the_sheets_change_the_note() {
     c.take_deeds();
     press(&mut c, "set_due", json!(["a", "2027-02-01"]), Value::Null);
     let sent = c.take_deeds().into_iter().find_map(|d| match d { Deed::Request { request, .. } => request.body, _ => None }).unwrap();
-    assert_eq!(sent, r#"{"dueDate":"2027-02-01"}"#);
+    assert_eq!(sent, r#"{"dueDate":"2027-02-01T12:00:00.000Z"}"#);
     assert!(c.window().screen.sheet.is_none());
 }
 
@@ -113,4 +113,24 @@ fn a_dragged_row_moves_only_in_your_own_order() {
     assert_eq!(serde_json::from_str::<Value>(&sent).unwrap(), json!({ "above": "a", "below": null }));
     press(&mut c, "sort", json!("title"), Value::Null);
     assert!(shift(&c).is_none());
+}
+
+#[test]
+fn a_due_date_is_picked_from_a_month_as_noon_where_one_is() {
+    let mut c = signed_in();
+    c.offset = 780;
+    press(&mut c, "due", json!("a"), Value::Null);
+    let month = |c: &Core| c.window().screen.sheet.unwrap().parts.into_iter().find_map(|p| match p { Part::Calendar { title, days, later, .. } => Some((title, days, later)), _ => None }).unwrap();
+    let (title, days, later) = month(&c);
+    assert_eq!(title, "January 2027");
+    assert_eq!(days.iter().find(|d| d.on).unwrap().label, "16");
+    press(&mut c, &later.act, later.of.clone(), Value::Null);
+    let (title, days, _) = month(&c);
+    assert_eq!(title, "February 2027");
+    let pick = days.iter().find(|d| d.label == "14").unwrap().act.clone().unwrap();
+    c.take_deeds();
+    press(&mut c, &pick.act, pick.of, Value::Null);
+    let sent = c.take_deeds().into_iter().find_map(|d| match d { Deed::Request { request, .. } => request.body, _ => None }).unwrap();
+    assert_eq!(sent, r#"{"dueDate":"2027-02-13T23:00:00.000Z"}"#);
+    assert!(c.window().screen.sheet.is_none());
 }

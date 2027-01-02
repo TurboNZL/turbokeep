@@ -57,7 +57,7 @@ impl Default for Settings {
 
 /// What slid up over the page.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Sheet { Tags(String), Due(String), Browse }
+pub enum Sheet { Tags(String), /** the note, and the month on show ("2027-02"; empty: the one of its date, or this one) */ Due(String, String), Browse }
 
 /// What only the host can do.
 #[derive(Clone, Debug, PartialEq)]
@@ -472,7 +472,12 @@ impl Core {
         let note = Note { on_list: true, ..n.clone() };
         self.say_undo(format!("Sent “{}” to your tasks", n.name()), Some(Undo::Change { note: Box::new(note), patch: json!({ "onList": false }) }));
     }
-    pub fn set_due(&mut self, n: &Note, iso: Option<&str>) { self.change(n, json!({ "dueDate": iso })); }
+    /// `day`: "2027-02-14", kept as noon there, as the web and the phone have always written it.
+    pub fn set_due(&mut self, n: &Note, day: Option<&str>) {
+        let iso = day.and_then(|d| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()).and_then(|d| d.and_hms_opt(12, 0, 0)?.and_local_timezone(self.zone()).single()).map(|t| t.with_timezone(&Utc).to_rfc3339_opts(SecondsFormat::Millis, true));
+        if day.is_some() && iso.is_none() { return; }
+        self.change(n, json!({ "dueDate": iso }));
+    }
     pub fn set_progress(&mut self, n: &Note, v: f64) { self.change(n, json!({ "percentDone": v })); }
     pub fn bin(&mut self, n: &Note) {
         if self.open.as_ref().is_some_and(|o| o.id == n.id) { self.close(); }

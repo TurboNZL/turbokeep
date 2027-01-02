@@ -6,7 +6,6 @@ use crate::note::Note;
 use crate::pages::{self, Bin, Editor, Home, Preferences};
 use crate::save::State;
 use crate::tags::tag_tree;
-use chrono::NaiveDate;
 use serde_json::{json, Value};
 use turbo_screens::*;
 // the screens' `Swipe` is what a pulled row does; ours is what somebody chose
@@ -277,6 +276,9 @@ impl Core {
         Screen { title: "Settings".into(), sections, ..Screen::default() }
     }
 
+    /// A note as a list has it, or the open one.
+    fn note_of(&self, id: &str) -> Option<Note> { self.find(id).or_else(|| self.open.as_ref().and_then(|o| o.note.clone()).filter(|n| n.id == id)) }
+
     fn sheet_of(&self, sheet: &Sheet) -> Option<turbo_screens::Sheet> {
         let (key, title, parts) = match sheet {
             Sheet::Tags(id) => {
@@ -288,12 +290,14 @@ impl Core {
                 parts.push(Part::Field { field: input("new_tag", "New tag", "", Typing::Words), save: Some(button("Add", act("new_tag").of(id.as_str()))), live: None, left: None });
                 (format!("tags {id}"), "Tags", parts)
             }
-            Sheet::Due(id) => {
+            Sheet::Due(id, month) => {
                 let today = self.today();
+                let chosen = self.note_of(id).and_then(|n| crate::due::day(n.due_date.as_deref()?, &self.zone())).map_or(String::new(), |d| d.to_string());
                 let on = |label: &str, days: u64| button(label, act("set_due").of(json!([id, (today + chrono::Days::new(days)).to_string()])));
+                let month = if month.is_empty() { &chosen } else { month };
                 let parts = vec![
                     Part::Buttons { buttons: vec![on("Today", 0), on("Tomorrow", 1), on("In a week", 7)] },
-                    Part::Field { field: input("date", "Or a date, as 2027-03-31", "", Typing::Number), save: Some(button("Set", act("typed_due").of(id.as_str()))), live: None, left: None },
+                    calendar(month.get(..7).unwrap_or(""), &chosen, &today.to_string(), &act("turn"), &act("pick_due")),
                     button("No due date", act("set_due").of(json!([id, null]))).part(),
                 ];
                 (format!("due {id}"), "Due date", parts)
@@ -314,7 +318,7 @@ impl Core {
         let text = |k: &str| fields[k].as_str().unwrap_or("").to_string();
         let said_value = value.as_str().unwrap_or("").to_string();
         let target = of.as_str().unwrap_or("").to_string();
-        let note = self.find(&target).or_else(|| self.open.as_ref().and_then(|o| o.note.clone()).filter(|n| n.id == target));
+        let note = self.note_of(&target);
         match (name, note) {
             ("open", _) => self.open_note(&target, false),
             ("go", _) => self.push(Deed::Open(target)),
@@ -336,7 +340,8 @@ impl Core {
             ("empty_bin", _) => self.empty_bin(),
             ("link", _) => self.copy_link(&target),
             ("tags", _) => self.sheet = Some(Sheet::Tags(target)),
-            ("due", _) => self.sheet = Some(Sheet::Due(target)),
+            ("due", _) => self.sheet = Some(Sheet::Due(target, String::new())),
+            ("turn", _) => if let Some(Sheet::Due(_, month)) = &mut self.sheet { *month = target; },
             ("browse", _) => self.sheet = Some(Sheet::Browse),
             ("tag", _) => {
                 let (at, tag) = (of[0].as_str().unwrap_or(""), of[1].as_str().unwrap_or("").to_string());
@@ -351,11 +356,10 @@ impl Core {
                 if !tag.is_empty() && !n.tags.contains(&tag) { let mut tags = n.tags.clone(); tags.push(tag); self.set_tags(&n, tags, false); }
             }
             ("set_due", _) => {
-                if let Some(n) = of[0].as_str().and_then(|i| self.find(i).or_else(|| self.open.as_ref().and_then(|o| o.note.clone()))) { self.set_due(&n, of[1].as_str()); self.sheet = None; }
+                if let Some(n) = of[0].as_str().and_then(|i| self.note_of(i)) { self.set_due(&n, of[1].as_str()); self.sheet = None; }
             }
-            ("typed_due", Some(n)) => match NaiveDate::parse_from_str(text("date").trim(), "%Y-%m-%d") {
-                Ok(d) => { self.set_due(&n, Some(&d.to_string())); self.sheet = None; }
-                Err(_) => self.say("Write the date as 2027-03-31"),
+            ("pick_due", _) => if let Some(Sheet::Due(at, _)) = self.sheet.clone() {
+                if let Some(n) = self.note_of(&at) { self.set_due(&n, Some(&target)); self.sheet = None; }
             },
             ("show_tag", _) => { self.sheet = None; let f = Filter { tag: target, q: String::new(), ..self.filter() }; self.show(f); }
             ("tab", _) => if let Some(p) = PLACES.iter().find(|p| p.0 == said_value) { self.visit(p.3); },
